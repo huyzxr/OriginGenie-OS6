@@ -62,17 +62,21 @@ cd OriginGenie-OS6
 # Sản phẩm: dist/OriginGenie-1.8-OS6.apk
 ```
 
-## 👤 Tác giả
+## 👤 Tác giả & Ghi công
 
 <table>
   <tr>
-    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="80" alt="huyzxr"></a></td>
-    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="76" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>Port OriginOS 6 &amp; tính năng mở rộng</i><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/proshiv85-byte"><img src="https://github.com/proshiv85-byte.png?size=160" width="76" alt="proshiv85-byte"></a></td>
+    <td><b><a href="https://github.com/proshiv85-byte">rDev (@proshiv85-byte)</a></b> — <i>Tác giả gốc (OriginOS 7)</i><br>Kho gốc: <a href="https://github.com/proshiv85-byte/OriginGenie">proshiv85-byte/OriginGenie</a></td>
   </tr>
 </table>
 
-Nếu thấy hữu ích, hãy tặng repo một ⭐ nhé!
+Nếu thấy hữu ích, hãy tặng ⭐ cho cả hai kho nhé!
 
 ## 📄 Giấy phép
 
-Phần mã nguồn port, tiện ích bổ sung, bản dịch và website phát hành theo giấy phép [MIT](LICENSE). Ghi công module gốc **OriginGenie 1.8** (OriginOS 7).
+Phần mã nguồn port, tiện ích bổ sung, bản dịch và website phát hành theo giấy phép [MIT](LICENSE). Trân trọng ghi công tác giả gốc **rDev ([@proshiv85-byte](https://github.com/proshiv85-byte))** với dự án **[OriginGenie](https://github.com/proshiv85-byte/OriginGenie)** cho OriginOS 7.

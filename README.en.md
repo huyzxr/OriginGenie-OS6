@@ -62,17 +62,21 @@ cd OriginGenie-OS6
 # Output: dist/OriginGenie-1.8-OS6.apk
 ```
 
-## 👤 Author
+## 👤 Authors & Credits
 
 <table>
   <tr>
-    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="80" alt="huyzxr"></a></td>
-    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="76" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>OriginOS 6 Port &amp; Enhancements</i><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/proshiv85-byte"><img src="https://github.com/proshiv85-byte.png?size=160" width="76" alt="proshiv85-byte"></a></td>
+    <td><b><a href="https://github.com/proshiv85-byte">rDev (@proshiv85-byte)</a></b> — <i>Original Author (OriginOS 7)</i><br>Upstream repo: <a href="https://github.com/proshiv85-byte/OriginGenie">proshiv85-byte/OriginGenie</a></td>
   </tr>
 </table>
 
-If you find this project useful, please give it a ⭐!
+If you find this project useful, please consider starring ⭐ both repositories!
 
 ## 📄 License
 
-Port code, utilities, localizations, and website are licensed under [MIT](LICENSE). Credits to upstream **OriginGenie 1.8** (OriginOS 7).
+Port code, utilities, localizations, and website are licensed under [MIT](LICENSE). Full credit to the original creator **rDev ([@proshiv85-byte](https://github.com/proshiv85-byte))** for **[OriginGenie](https://github.com/proshiv85-byte/OriginGenie)** (OriginOS 7).

@@ -297,9 +297,9 @@ summary::after{
 details[open] summary::after{transform:rotate(45deg)}
 details p{margin-top:11px;font-size:14.8px;color:var(--t2);line-height:1.65}
 
-/* ---- Live Author & Ecosystem ---- */
-.author-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:20px;align-items:stretch}
-@media (max-width:860px){.author-grid{grid-template-columns:1fr}}
+/* ---- Live Authors & Ecosystem ---- */
+.authors-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:20px}
+@media (max-width:860px){.authors-pair{grid-template-columns:1fr}}
 .author-card{
   background:var(--card);border:1px solid var(--line);border-radius:26px;
   overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column;
@@ -308,9 +308,10 @@ details p{margin-top:11px;font-size:14.8px;color:var(--t2);line-height:1.65}
   height:92px;background:var(--grad);position:relative;padding:14px 18px;
   display:flex;justify-content:flex-end;align-items:flex-start;
 }
+.author-banner.orig{background:linear-gradient(135deg,#0EA5E9,#2563EB 54%,#4F46E5)}
 .author-banner span{
-  font-size:11.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;
-  color:rgba(255,255,255,.92);background:rgba(255,255,255,.16);
+  font-size:11.5px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;
+  color:rgba(255,255,255,.94);background:rgba(255,255,255,.16);
   padding:4px 11px;border-radius:999px;backdrop-filter:blur(6px);
 }
 .author-body{padding:0 22px 22px;flex:1;display:flex;flex-direction:column}
@@ -341,6 +342,8 @@ details p{margin-top:11px;font-size:14.8px;color:var(--t2);line-height:1.65}
   background:var(--card);border:1px solid var(--line);border-radius:26px;
   padding:24px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px;
 }
+.eco-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.eco-grid{grid-template-columns:1fr}}
 .eco-card h3{font-size:18px;font-weight:800;margin-bottom:2px}
 .eco-row{
   display:flex;align-items:center;gap:13px;padding:12px;border-radius:16px;
@@ -595,9 +598,9 @@ footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:spac
       <span class="kicker" data-i18n="auth_kicker">Tác giả &amp; Hệ sinh thái</span>
       <h2 data-i18n="auth_title">Đồng bộ trực tiếp từ GitHub</h2>
     </div>
-    <div class="author-grid">
+    <div class="authors-pair">
       <div class="author-card">
-        <div class="author-banner"><span data-i18n="auth_badge">Tác giả · GitHub Live</span></div>
+        <div class="author-banner"><span data-i18n="auth_badge_port">Port OriginOS 6 · GitHub Live</span></div>
         <div class="author-body">
           <div class="author-top">
             <div class="avatar-ring">
@@ -619,8 +622,41 @@ footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:spac
         </div>
       </div>
 
-      <div class="eco-card">
-        <h3 data-i18n="eco_title">Các dự án OriginOS khác của @huyzxr</h3>
+      <div class="author-card">
+        <div class="author-banner orig"><span data-i18n="auth_badge_orig">Tác giả gốc (OS 7) · GitHub Live</span></div>
+        <div class="author-body">
+          <div class="author-top">
+            <div class="avatar-ring">
+              <img id="origAvatar" src="https://github.com/proshiv85-byte.png?size=240" alt="proshiv85-byte avatar" loading="lazy">
+            </div>
+            <a class="pill" href="https://github.com/proshiv85-byte" target="_blank" rel="noopener">
+              <span data-i18n="auth_open">Mở GitHub</span> ↗
+            </a>
+          </div>
+          <div class="author-name" id="origName">rDev</div>
+          <div class="author-login" id="origLogin">@proshiv85-byte</div>
+          <p class="author-bio" id="origBio" data-i18n="orig_bio_fallback">Tác giả gốc của OriginGenie cho OriginOS 7 (software/firmware developer).</p>
+          <div class="author-chips">
+            <span class="a-chip" id="origRepos">📁 —</span>
+            <span class="a-chip" id="origFollowers">👥 —</span>
+            <span class="a-chip" id="origFollowing">➕ —</span>
+          </div>
+          <div class="sync-line" id="origRepoStat">🌱 <a href="https://github.com/proshiv85-byte/OriginGenie" target="_blank" rel="noopener">proshiv85-byte/OriginGenie ↗</a></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="eco-card">
+      <h3 data-i18n="eco_title">Kho nguồn gốc &amp; hệ sinh thái OriginOS</h3>
+      <div class="eco-grid">
+        <a class="eco-row" href="https://github.com/proshiv85-byte/OriginGenie" target="_blank" rel="noopener">
+          <div class="eco-ic">🌱</div>
+          <div class="eco-info">
+            <b>proshiv85-byte/OriginGenie</b>
+            <span data-i18n="eco_orig">Bản OriginGenie gốc dành cho OriginOS 7 của @proshiv85-byte</span>
+          </div>
+          <span class="eco-arr">›</span>
+        </a>
         <a class="eco-row" href="https://github.com/huyzxr/OriginManager" target="_blank" rel="noopener">
           <div class="eco-ic">⚡</div>
           <div class="eco-info">
@@ -645,27 +681,28 @@ footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:spac
           </div>
           <span class="eco-arr">›</span>
         </a>
-        <a class="eco-row" href="https://github.com/huyzxr/OriginGenie-OS6/releases" target="_blank" rel="noopener">
-          <div class="eco-ic">🏷️</div>
-          <div class="eco-info">
-            <b data-i18n="eco_rel">Tất cả bản phát hành OriginGenie OS6</b>
-            <span id="ghRelLine">v1.8-os6 · OriginGenie-1.8-OS6.apk</span>
-          </div>
-          <span class="eco-arr">›</span>
-        </a>
       </div>
+      <a class="eco-row" href="https://github.com/huyzxr/OriginGenie-OS6/releases" target="_blank" rel="noopener">
+        <div class="eco-ic">🏷️</div>
+        <div class="eco-info">
+          <b data-i18n="eco_rel">Tất cả bản phát hành OriginGenie OS6</b>
+          <span id="ghRelLine">v1.8-os6 · OriginGenie-1.8-OS6.apk</span>
+        </div>
+        <span class="eco-arr">›</span>
+      </a>
     </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    <div>© 2026 <b>@huyzxr</b> · OriginGenie-OS6 · MIT License</div>
+    <div>© 2026 <b>@huyzxr</b> · OriginGenie-OS6 (Original OS 7 by <b>@proshiv85-byte</b>) · MIT License</div>
     <div class="f-links">
-      <a href="https://github.com/huyzxr/OriginGenie-OS6" target="_blank" rel="noopener">Repository</a>
+      <a href="https://github.com/huyzxr/OriginGenie-OS6" target="_blank" rel="noopener">OS 6 Port</a>
+      <a href="https://github.com/proshiv85-byte/OriginGenie" target="_blank" rel="noopener">Original (OS 7)</a>
       <a href="https://github.com/huyzxr/OriginGenie-OS6/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://github.com/huyzxr/OriginGenie-OS6/issues" target="_blank" rel="noopener">Issues</a>
       <a href="https://github.com/huyzxr" target="_blank" rel="noopener">@huyzxr</a>
+      <a href="https://github.com/proshiv85-byte" target="_blank" rel="noopener">@proshiv85-byte</a>
     </div>
   </div>
 </footer>
@@ -711,14 +748,16 @@ const I18N = {
     q4: "Có bị hao pin hoặc tụt FPS khi bật hiệu ứng Genie không?",
     a4: "Hiệu ứng chỉ chạy trên lưới SurfaceControl trong vài trăm mili-giây khi mở/đóng ứng dụng và không chạy nền khi bạn đang dùng app, nên hầu như không ảnh hưởng pin.",
     q5: "Ghi công & giấy phép?",
-    a5: "Dựa trên module gốc OriginGenie 1.8 (dành cho OriginOS 7). Phần port sang OriginOS 6 (<code>Os6Contract</code>), buộc dừng launcher (<code>ForceStopLauncher</code>), đa ngôn ngữ (<code>AppLocale</code>) và đồng bộ GitHub thời gian thực (<code>AuthorGitHub</code>) được thực hiện bởi <b>@huyzxr</b> theo giấy phép MIT.",
+    a5: "Dựa trên module gốc <b>OriginGenie 1.8</b> (OriginOS 7) của <b>rDev (<a href=\"https://github.com/proshiv85-byte\" target=\"_blank\" rel=\"noopener\">@proshiv85-byte</a>)</b>. Phần port sang OriginOS 6 (<code>Os6Contract</code>), buộc dừng launcher (<code>ForceStopLauncher</code>), đa ngôn ngữ (<code>AppLocale</code>) và đồng bộ GitHub thời gian thực (<code>AuthorGitHub</code>) được thực hiện bởi <b>@huyzxr</b> theo giấy phép MIT.",
     auth_kicker: "Tác giả & Hệ sinh thái", auth_title: "Đồng bộ trực tiếp từ GitHub",
-    auth_badge: "Tác giả · GitHub Live", auth_open: "Mở GitHub",
+    auth_badge_port: "Port OriginOS 6 · GitHub Live", auth_badge_orig: "Tác giả gốc (OS 7) · GitHub Live", auth_open: "Mở GitHub",
     auth_bio_fallback: "Tối ưu hoá OriginOS, LSPosed & công cụ hệ thống cho thiết bị vivo / iQOO.",
+    orig_bio_fallback: "Tác giả gốc của OriginGenie cho OriginOS 7 (software/firmware developer).",
     sync_loading: "Đang đồng bộ GitHub API…",
     repos_fmt: n => `📁 ${n} repo`, followers_fmt: n => `👥 ${n} người theo dõi`, following_fmt: n => `➕ ${n} đang theo dõi`,
     sync_done: t => `● Đồng bộ trực tiếp từ GitHub API lúc ${t}`,
-    eco_title: "Các dự án OriginOS khác của @huyzxr",
+    eco_title: "Kho nguồn gốc & hệ sinh thái OriginOS",
+    eco_orig: "Bản OriginGenie gốc dành cho OriginOS 7 của @proshiv85-byte",
     eco_om: "Chỉnh xung CPU · GPU · Bus bộ nhớ cho vivo / iQOO",
     eco_tk: "Tắt bóp xung PEM / Thermal & giữ mức xung tối đa",
     eco_so: "Tối ưu độ mượt hoạt ảnh và phản hồi hệ thống OriginOS",
@@ -763,14 +802,16 @@ const I18N = {
     q4: "Does the Genie animation drain battery?",
     a4: "The warp only renders during the brief open/close transition on SurfaceControl and runs zero background work while using apps, so battery impact is negligible.",
     q5: "Credits & License?",
-    a5: "Based on upstream OriginGenie 1.8 (for OriginOS 7). The OriginOS 6 port (<code>Os6Contract</code>), launcher force-stop (<code>ForceStopLauncher</code>), multi-language UI (<code>AppLocale</code>), and live GitHub sync (<code>AuthorGitHub</code>) are built by <b>@huyzxr</b> under the MIT License.",
-    auth_kicker: "Author & Ecosystem", auth_title: "Live from GitHub",
-    auth_badge: "Author · GitHub Live", auth_open: "View GitHub",
+    a5: "Based on upstream <b>OriginGenie 1.8</b> (OriginOS 7) created by <b>rDev (<a href=\"https://github.com/proshiv85-byte\" target=\"_blank\" rel=\"noopener\">@proshiv85-byte</a>)</b>. The OriginOS 6 port (<code>Os6Contract</code>), launcher force-stop (<code>ForceStopLauncher</code>), multi-language UI (<code>AppLocale</code>), and live GitHub sync (<code>AuthorGitHub</code>) are built by <b>@huyzxr</b> under the MIT License.",
+    auth_kicker: "Authors & Ecosystem", auth_title: "Live from GitHub",
+    auth_badge_port: "OriginOS 6 Port · GitHub Live", auth_badge_orig: "Original Author (OS 7) · GitHub Live", auth_open: "View GitHub",
     auth_bio_fallback: "OriginOS tuning, LSPosed modules & Android system tools for vivo / iQOO devices.",
+    orig_bio_fallback: "Original creator of OriginGenie for OriginOS 7 (software/firmware developer).",
     sync_loading: "Syncing with GitHub API…",
     repos_fmt: n => `📁 ${n} repos`, followers_fmt: n => `👥 ${n} followers`, following_fmt: n => `➕ ${n} following`,
     sync_done: t => `● Live synced from GitHub API at ${t}`,
-    eco_title: "More OriginOS projects by @huyzxr",
+    eco_title: "Upstream & OriginOS Ecosystem",
+    eco_orig: "Original OriginGenie for OriginOS 7 by @proshiv85-byte",
     eco_om: "Simple CPU · GPU · Memory Bus tuner for vivo / iQOO",
     eco_tk: "Disable vivo PEM / Thermal throttling & hold peak clocks",
     eco_so: "OriginOS animation fluidity & system responsiveness tweaks",
@@ -815,14 +856,16 @@ const I18N = {
     q4: "开启神奇效果动画会增加耗电吗？",
     a4: "动画仅在打开/关闭应用的几百毫秒内通过 SurfaceControl 渲染，日常使用应用时无后台常驻，耗电几乎为零。",
     q5: "致谢与开源协议？",
-    a5: "基于原版 OriginGenie 1.8（OriginOS 7）。OriginOS 6 移植（<code>Os6Contract</code>）、强行停止桌面（<code>ForceStopLauncher</code>）、多语言切换（<code>AppLocale</code>）及 GitHub 实时同步（<code>AuthorGitHub</code>）由 <b>@huyzxr</b> 开发并以 MIT 协议开源。",
+    a5: "基于 <b>rDev（<a href=\"https://github.com/proshiv85-byte\" target=\"_blank\" rel=\"noopener\">@proshiv85-byte</a>）</b> 开发的原版 <b>OriginGenie 1.8</b>（OriginOS 7）。OriginOS 6 移植（<code>Os6Contract</code>）、强行停止桌面（<code>ForceStopLauncher</code>）、多语言切换（<code>AppLocale</code>）及 GitHub 实时同步（<code>AuthorGitHub</code>）由 <b>@huyzxr</b> 开发并以 MIT 协议开源。",
     auth_kicker: "作者与生态", auth_title: "来自 GitHub 的实时同步",
-    auth_badge: "作者 · GitHub 实时", auth_open: "访问 GitHub",
+    auth_badge_port: "OriginOS 6 移植 · GitHub 实时", auth_badge_orig: "原作者（OS 7）· GitHub 实时", auth_open: "访问 GitHub",
     auth_bio_fallback: "专注于 vivo / iQOO OriginOS 优化、LSPosed 模块与系统工具开发。",
+    orig_bio_fallback: "OriginOS 7 原版 OriginGenie 作者（software/firmware developer）。",
     sync_loading: "正在同步 GitHub API…",
     repos_fmt: n => `📁 ${n} 个仓库`, followers_fmt: n => `👥 ${n} 关注者`, following_fmt: n => `➕ ${n} 正在关注`,
     sync_done: t => `● 已于 ${t} 从 GitHub API 实时同步`,
-    eco_title: "@huyzxr 的其他 OriginOS 项目",
+    eco_title: "原版仓库与 OriginOS 生态",
+    eco_orig: "@proshiv85-byte 开发的 OriginOS 7 原版 OriginGenie",
     eco_om: "vivo / iQOO 极简 CPU · GPU · 内存总线调频工具",
     eco_tk: "解除 vivo PEM / 温控降频，稳定释放峰值性能",
     eco_so: "OriginOS 动画流畅度与系统响应优化模块",
@@ -867,14 +910,16 @@ const I18N = {
     q4: "Влияет ли анимация Genie на расход батареи?",
     a4: "Эффект отрисовывается только во время короткого перехода открытия/закрытия приложения и не работает в фоне, поэтому расход батареи практически нулевой.",
     q5: "Благодарности и лицензия?",
-    a5: "Основано на оригинальном OriginGenie 1.8 (OriginOS 7). Порт на OriginOS 6 (<code>Os6Contract</code>), остановка лаунчера (<code>ForceStopLauncher</code>), локализация (<code>AppLocale</code>) и живая синхронизация GitHub (<code>AuthorGitHub</code>) созданы <b>@huyzxr</b> под лицензией MIT.",
-    auth_kicker: "Автор и экосистема", auth_title: "В реальном времени с GitHub",
-    auth_badge: "Автор · GitHub Live", auth_open: "Открыть GitHub",
+    a5: "Основано на оригинальном <b>OriginGenie 1.8</b> (OriginOS 7) от <b>rDev (<a href=\"https://github.com/proshiv85-byte\" target=\"_blank\" rel=\"noopener\">@proshiv85-byte</a>)</b>. Порт на OriginOS 6 (<code>Os6Contract</code>), остановка лаунчера (<code>ForceStopLauncher</code>), локализация (<code>AppLocale</code>) и живая синхронизация GitHub (<code>AuthorGitHub</code>) созданы <b>@huyzxr</b> под лицензией MIT.",
+    auth_kicker: "Авторы и экосистема", auth_title: "В реальном времени с GitHub",
+    auth_badge_port: "Порт OriginOS 6 · GitHub Live", auth_badge_orig: "Автор оригинала (OS 7) · Live", auth_open: "Открыть GitHub",
     auth_bio_fallback: "Оптимизация OriginOS, модули LSPosed и системные утилиты для vivo / iQOO.",
+    orig_bio_fallback: "Автор оригинального OriginGenie для OriginOS 7 (software/firmware developer).",
     sync_loading: "Синхронизация с GitHub API…",
     repos_fmt: n => `📁 ${n} репо`, followers_fmt: n => `👥 ${n} подписч.`, following_fmt: n => `➕ ${n} подписок`,
     sync_done: t => `● Синхронизировано с GitHub API в ${t}`,
-    eco_title: "Другие проекты @huyzxr для OriginOS",
+    eco_title: "Оригинальный репозиторий и экосистема OriginOS",
+    eco_orig: "Оригинальный OriginGenie для OriginOS 7 от @proshiv85-byte",
     eco_om: "Тюнер частот CPU · GPU · шины памяти для vivo / iQOO",
     eco_tk: "Отключение троттлинга PEM / Thermal и удержание частот",
     eco_so: "Улучшение плавности анимаций и отклика OriginOS",
@@ -949,16 +994,23 @@ document.getElementById("themeBtn").addEventListener("click", () => {
 // ---- Live GitHub API Sync ----
 const OWNER = "huyzxr";
 const REPO = "OriginGenie-OS6";
+const ORIG_OWNER = "proshiv85-byte";
+const ORIG_REPO = "OriginGenie";
 
 async function fetchLiveGitHub() {
   try {
-    const [uRes, rRes, relRes] = await Promise.all([
-      fetch(`https://api.github.com/users/${OWNER}`, { headers: { Accept: "application/vnd.github+json" } }),
-      fetch(`https://api.github.com/repos/${OWNER}/${REPO}`, { headers: { Accept: "application/vnd.github+json" } }),
-      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases`, { headers: { Accept: "application/vnd.github+json" } })
+    const hdr = { headers: { Accept: "application/vnd.github+json" } };
+    const [uRes, ouRes, rRes, orRes, relRes] = await Promise.all([
+      fetch(`https://api.github.com/users/${OWNER}`, hdr),
+      fetch(`https://api.github.com/users/${ORIG_OWNER}`, hdr),
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}`, hdr),
+      fetch(`https://api.github.com/repos/${ORIG_OWNER}/${ORIG_REPO}`, hdr),
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases`, hdr)
     ]);
     if (uRes.ok) ghCache.user = await uRes.json();
+    if (ouRes.ok) ghCache.origUser = await ouRes.json();
     if (rRes.ok) ghCache.repo = await rRes.json();
+    if (orRes.ok) ghCache.origRepo = await orRes.json();
     if (relRes.ok) {
       const list = await relRes.json();
       if (Array.isArray(list) && list.length > 0) {
@@ -976,7 +1028,7 @@ async function fetchLiveGitHub() {
 
 function renderGitHub() {
   const dict = I18N[curLang];
-  const { user, repo, release, totalDownloads, syncedAt } = ghCache;
+  const { user, origUser, repo, origRepo, release, totalDownloads, syncedAt } = ghCache;
   if (user && user.login) {
     document.getElementById("ghName").textContent = user.name || user.login;
     document.getElementById("ghLogin").textContent = "@" + user.login;
@@ -985,6 +1037,21 @@ function renderGitHub() {
     document.getElementById("ghRepos").textContent = dict.repos_fmt(user.public_repos ?? 0);
     document.getElementById("ghFollowers").textContent = dict.followers_fmt(user.followers ?? 0);
     document.getElementById("ghFollowing").textContent = dict.following_fmt(user.following ?? 0);
+  }
+  if (origUser && origUser.login) {
+    document.getElementById("origName").textContent = origUser.name || origUser.login;
+    document.getElementById("origLogin").textContent = "@" + origUser.login;
+    if (origUser.avatar_url) document.getElementById("origAvatar").src = origUser.avatar_url + "&s=240";
+    if (origUser.bio && origUser.bio.trim()) document.getElementById("origBio").textContent = origUser.bio.trim();
+    document.getElementById("origRepos").textContent = dict.repos_fmt(origUser.public_repos ?? 0);
+    document.getElementById("origFollowers").textContent = dict.followers_fmt(origUser.followers ?? 0);
+    document.getElementById("origFollowing").textContent = dict.following_fmt(origUser.following ?? 0);
+  }
+  if (origRepo && origRepo.full_name) {
+    const stars = origRepo.stargazers_count ?? 0;
+    const forks = origRepo.forks_count ?? 0;
+    document.getElementById("origRepoStat").innerHTML =
+      `🌱 <a href="https://github.com/${ORIG_OWNER}/${ORIG_REPO}" target="_blank" rel="noopener">${ORIG_OWNER}/${ORIG_REPO} · ★ ${stars} · fork ${forks} ↗</a>`;
   }
   if (repo && repo.full_name) {
     document.getElementById("statStars").textContent = String(repo.stargazers_count ?? 0);

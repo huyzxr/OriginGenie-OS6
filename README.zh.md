@@ -52,17 +52,21 @@ cd OriginGenie-OS6
 # 输出：dist/OriginGenie-1.8-OS6.apk
 ```
 
-## 👤 作者
+## 👤 作者与致谢
 
 <table>
   <tr>
-    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="80" alt="huyzxr"></a></td>
-    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="76" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b> — <i>OriginOS 6 移植与扩展功能</i><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+  </tr>
+  <tr>
+    <td><a href="https://github.com/proshiv85-byte"><img src="https://github.com/proshiv85-byte.png?size=160" width="76" alt="proshiv85-byte"></a></td>
+    <td><b><a href="https://github.com/proshiv85-byte">rDev (@proshiv85-byte)</a></b> — <i>原作者（OriginOS 7）</i><br>原版仓库：<a href="https://github.com/proshiv85-byte/OriginGenie">proshiv85-byte/OriginGenie</a></td>
   </tr>
 </table>
 
-如果对你有帮助，欢迎点一颗 ⭐ 支持！
+如果对你有帮助，欢迎为两个仓库点上 ⭐ 支持！
 
 ## 📄 开源协议
 
-移植代码、扩展功能、本地化翻译及网页遵循 [MIT](LICENSE) 协议。致谢原版 **OriginGenie 1.8**（OriginOS 7）。
+移植代码、扩展功能、本地化翻译及网页遵循 [MIT](LICENSE) 协议。特别致谢原作者 **rDev（[@proshiv85-byte](https://github.com/proshiv85-byte)）** 开发的 OriginOS 7 原版 **[OriginGenie](https://github.com/proshiv85-byte/OriginGenie)**。

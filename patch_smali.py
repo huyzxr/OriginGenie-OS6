@@ -254,6 +254,9 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="gh_sync_at">Live synced · %1$s</string>
     <string name="gh_sync_never">Tap to sync with GitHub</string>
     <string name="gh_browser_fail">No browser available</string>
+    <string name="gh_role_port">OriginOS 6 port</string>
+    <string name="gh_role_orig">Original author · OS 7</string>
+    <string name="gh_orig_repo_title">Original repository (OS 7)</string>
 </resources>"""
 assert "</resources>" in strings
 strings = strings.replace(old_desc, new_desc, 1).replace("</resources>", extra_en, 1)
@@ -307,6 +310,9 @@ LOCALES = {
     <string name="gh_sync_at">Đồng bộ trực tiếp · %1$s</string>
     <string name="gh_sync_never">Nhấn để đồng bộ từ GitHub</string>
     <string name="gh_browser_fail">Không tìm thấy trình duyệt</string>
+    <string name="gh_role_port">Port OriginOS 6</string>
+    <string name="gh_role_orig">Tác giả gốc · OS 7</string>
+    <string name="gh_orig_repo_title">Kho gốc (OriginOS 7)</string>
 </resources>
 """,
     "values-ru": """<?xml version="1.0" encoding="utf-8"?>
@@ -356,6 +362,9 @@ LOCALES = {
     <string name="gh_sync_at">Синхронизировано · %1$s</string>
     <string name="gh_sync_never">Нажмите для синхронизации</string>
     <string name="gh_browser_fail">Браузер не найден</string>
+    <string name="gh_role_port">Порт OriginOS 6</string>
+    <string name="gh_role_orig">Автор оригинала · OS 7</string>
+    <string name="gh_orig_repo_title">Оригинальный репо (OS 7)</string>
 </resources>
 """,
     "values-zh": """<?xml version="1.0" encoding="utf-8"?>
@@ -405,6 +414,9 @@ LOCALES = {
     <string name="gh_sync_at">实时同步 · %1$s</string>
     <string name="gh_sync_never">点击从 GitHub 同步</string>
     <string name="gh_browser_fail">未找到浏览器</string>
+    <string name="gh_role_port">OriginOS 6 移植</string>
+    <string name="gh_role_orig">原作者 · OS 7</string>
+    <string name="gh_orig_repo_title">原版仓库（OriginOS 7）</string>
 </resources>
 """,
     "values-zh-rTW": """<?xml version="1.0" encoding="utf-8"?>
@@ -454,6 +466,9 @@ LOCALES = {
     <string name="gh_sync_at">即時同步 · %1$s</string>
     <string name="gh_sync_never">點擊從 GitHub 同步</string>
     <string name="gh_browser_fail">找不到瀏覽器</string>
+    <string name="gh_role_port">OriginOS 6 移植</string>
+    <string name="gh_role_orig">原作者 · OS 7</string>
+    <string name="gh_orig_repo_title">原版倉庫（OriginOS 7）</string>
 </resources>
 """,
 }
@@ -487,6 +502,9 @@ extra_pub = """    <public type="string" name="force_stop_launcher" id="0x7f0400
     <public type="string" name="gh_sync_at" id="0x7f04002a" />
     <public type="string" name="gh_sync_never" id="0x7f04002b" />
     <public type="string" name="gh_browser_fail" id="0x7f04002c" />
+    <public type="string" name="gh_role_port" id="0x7f04002d" />
+    <public type="string" name="gh_role_orig" id="0x7f04002e" />
+    <public type="string" name="gh_orig_repo_title" id="0x7f04002f" />
 </resources>"""
 assert "</resources>" in pub
 public_path.write_text(pub.replace("</resources>", extra_pub, 1), encoding="utf-8")
