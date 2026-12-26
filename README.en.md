@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**OriginOS 7's fluid Genie app open &amp; close animation — cleanly ported to OriginOS 6**
+**OriginOS 7's fluid Genie app open &amp; close animation — cleanly ported to OriginOS 5 &amp; 6**
 
 [Tiếng Việt](README.md) · 🌐 **English** · [简体中文](README.zh.md) · [Русский](README.ru.md)
 
@@ -12,7 +12,7 @@
 [![Downloads](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=Downloads)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![License](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=License)](LICENSE)
 <br>
-![OriginOS](https://img.shields.io/badge/OriginOS-6%20%26%207-34C759?style=flat-square&logo=android&logoColor=white)
+![OriginOS](https://img.shields.io/badge/OriginOS-5%20%C2%B7%206%20%C2%B7%207-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-System%20Launcher-FF9500?style=flat-square)
 ![Languages](https://img.shields.io/badge/Languages-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,32 +22,32 @@
 
 ---
 
-**OriginGenie OS6** ports and enhances the **OriginGenie 1.8** LSPosed module (originally built for OriginOS 7) so it runs smoothly on **OriginOS 6** vivo / iQOO devices — adding a 1-tap Force Stop Launcher button, 4-language UI switching, and live GitHub Author/Release sync.
+**OriginGenie OS6** ports and enhances the **OriginGenie 1.8** LSPosed module (originally built for OriginOS 7 by `@proshiv85-byte`) so **one single APK** runs smoothly across **OriginOS 5, OriginOS 6, and OriginOS 7** vivo / iQOO devices — adding a 1-tap Force Stop Launcher button, 4-language UI switching, and live GitHub Authors/Releases sync.
 
-> 📱 Verified on **iQOO Z9 Turbo** (**OriginOS 6** · Android 16 / SDK 36 · `com.bbk.launcher2 16.0.0.811` · LSPosed).
+> 📱 Verified on both **OriginOS 6** (`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo) and **OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
 
 ## ✨ Features
 
 | | |
 | :--- | :--- |
-| 🪄 **OriginOS 6 &amp; 7 Support** | 3-tier resolver (`Os6Contract`): keeps OriginOS 7 intact, verified fast path for OriginOS 6 (`16.0.0.811`, 51/51 symbols matched), and universal structural auto-discovery for other OS 6 launcher builds. |
+| 🪄 **OriginOS 5, 6 &amp; 7 Support** | Universal resolver: preserves OriginOS 7 upstream, supports OriginOS 6 (`Os6Contract`, verified on `16.0.0.811` + auto-discovery), and supports OriginOS 5 (`Os5Contract`, verified on `15.0.1.690` + auto-discovery). |
 | 🌊 **Fluid Genie Animation** | Cubic-Bézier window warp during app open &amp; close with mid-flight reversal support. |
 | 🎛️ **4 Presets &amp; Fine Sliders** | Subtle / Standard / Snappy / Dramatic presets plus per-direction Speed, Bend, Stretch, Lift, and Corner tuning with live preview. |
 | 🔄 **1-Tap Force Stop Launcher** | Built-in `com.bbk.launcher2` restart card with 2-tier fallback (Root `su` → identity-verified ordered broadcast `setShareIdentityEnabled(true)` to hooked launcher) and automatic return to Home. |
 | 🌐 **4 Built-In Languages** | **Vietnamese · English · Chinese (Simplified &amp; Traditional) · Russian** — instant in-app switcher without changing system locale. |
 | 👤 **Live Author &amp; GitHub Sync** | Real-time GitHub profile, avatar, repo stars, and latest release checker using `ETag` conditional requests, offline disk caching, and `NEW` update badge. |
 
-## 🧩 OriginOS 6 Port Architecture (`Os6Contract`)
+## 🧩 Multi-Gen Port Architecture (`Os6Contract` + `Os5Contract`)
 
-OriginOS 6 `com.bbk.launcher2` uses a different obfuscation layout from OriginOS 7. `Os6Contract.java` resolves launcher hooks in three safe tiers:
+Each OriginOS generation uses a different `com.bbk.launcher2` transition structure and obfuscation map. The module safely detects and adapts across all three:
 
-1. **Tier 1 — OriginOS 7 Upstream**: checks `u.m.m(Object):int`; when present, upstream OriginOS 7 resolution runs unchanged.
-2. **Tier 2 — Verified OriginOS 6 Fast Path**: directly resolves verified `16.0.0.811` symbols (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j` / `f.a` / `f.k` / `e.c`).
-3. **Tier 3 — Universal Structural Auto-Discovery**: anchors on unobfuscated classes (`apptransition.sfanim.Transition`, `WindowTransition`, `LauncherAppTransition`, `VivoFloatingIconView`) to dynamically locate hooks on other OriginOS 6 builds without crashing the launcher.
+1. **OriginOS 7 Upstream**: checks `u.m.m(Object):int`; when present, upstream resolution runs unchanged.
+2. **OriginOS 6 (`Os6Contract.java`)**: verified 51/51 symbol fast path on `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j`) + structural auto-discovery from `apptransition.sfanim.*`.
+3. **OriginOS 5 (`Os5Contract.java`)**: dedicated adapter for `com.bbk.launcher2.quickstepAppTransition.remote.*` (verified on `15.0.1.690`: `remote.b`, `j$c`, `LauncherAppTransition`, `mSpringParams[24]`, `IconController`) + structural auto-discovery for other OS 5 builds.
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-1.8-OS6.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+1. Download **`OriginGenie-1.8.1-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
 2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Launcher** (`com.bbk.launcher2`).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
@@ -59,7 +59,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-1.8-OS6.apk
+# Output: dist/OriginGenie-1.8.1-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits

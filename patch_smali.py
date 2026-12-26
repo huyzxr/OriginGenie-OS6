@@ -94,6 +94,80 @@ spring_patch = """    .line 222
     new-instance v1, Lio/github/genie/originos/SpringSpec;"""
 src = src.replace(spring_anchor, spring_patch, 1)
 
+# 1d2. Dispatch OriginOS 5 runtime adapters in LauncherContract.smali when Os5Contract is active
+OS5_HOOKS = [
+    (
+        "delayIcon(Ljava/lang/Object;)Lkotlin/jvm/functions/Function0;",
+        "invoke-static {p0, p1}, Lio/github/genie/originos/Os5Contract;->delayIcon(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;)Lkotlin/jvm/functions/Function0;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "delayReversalIcon(Ljava/lang/Object;)V",
+        "invoke-static {p0, p1}, Lio/github/genie/originos/Os5Contract;->delayReversalIcon(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;)V",
+        "return-void",
+    ),
+    (
+        "flyingIcon()Lio/github/genie/originos/FlyingIcon;",
+        "invoke-static {p0}, Lio/github/genie/originos/Os5Contract;->flyingIcon(Lio/github/genie/originos/LauncherContract;)Lio/github/genie/originos/FlyingIcon;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "holdIcon(Ljava/lang/Object;)Lkotlin/jvm/functions/Function0;",
+        "invoke-static {p0, p1}, Lio/github/genie/originos/Os5Contract;->holdIcon(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;)Lkotlin/jvm/functions/Function0;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "isIconScene(Ljava/lang/Object;)Z",
+        "invoke-static {p0, p1}, Lio/github/genie/originos/Os5Contract;->isIconScene(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;)Z",
+        "move-result v0\n\n    return v0",
+    ),
+    (
+        "launch(Ljava/lang/Object;F)Lio/github/genie/originos/LauncherContract$Launch;",
+        "invoke-static {p0, p1, p2}, Lio/github/genie/originos/Os5Contract;->launch(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;F)Lio/github/genie/originos/LauncherContract$Launch;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "launcherSurface()Landroid/view/SurfaceControl;",
+        "invoke-static {p0}, Lio/github/genie/originos/Os5Contract;->launcherSurface(Lio/github/genie/originos/LauncherContract;)Landroid/view/SurfaceControl;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "pace(Ljava/lang/Object;F)Lkotlin/jvm/functions/Function0;",
+        "invoke-static {p0, p1, p2}, Lio/github/genie/originos/Os5Contract;->pace(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;F)Lkotlin/jvm/functions/Function0;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "reversalLeg(Ljava/lang/Object;)Lio/github/genie/originos/LegSpec;",
+        "invoke-static {p0, p1}, Lio/github/genie/originos/Os5Contract;->reversalLeg(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;)Lio/github/genie/originos/LegSpec;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+    (
+        "window(Ljava/lang/Object;)Lio/github/genie/originos/LauncherContract$Window;",
+        "invoke-static {p0, p1}, Lio/github/genie/originos/Os5Contract;->window(Lio/github/genie/originos/LauncherContract;Ljava/lang/Object;)Lio/github/genie/originos/LauncherContract$Window;",
+        "move-result-object v0\n\n    return-object v0",
+    ),
+]
+
+for sig, call_insn, ret_insn in OS5_HOOKS:
+    pat = re.compile(
+        r"(\.method public final "
+        + re.escape(sig)
+        + r"\n    \.locals \d+\n(?:    \.annotation[\s\S]*?    \.end annotation\n)?)"
+    )
+    matches = list(pat.finditer(src))
+    assert len(matches) == 1, f"Expected 1 match for {sig}, got {len(matches)}"
+    lbl = ":not_os5_" + sig.split("(")[0]
+    guard = (
+        "\n    invoke-static {p0}, Lio/github/genie/originos/Os5Contract;->isActive(Lio/github/genie/originos/LauncherContract;)Z\n\n"
+        "    move-result v0\n\n"
+        f"    if-eqz v0, {lbl}\n\n"
+        f"    {call_insn}\n\n"
+        f"    {ret_insn}\n\n"
+        f"    {lbl}\n"
+    )
+    m = matches[0]
+    src = src[: m.end()] + guard + src[m.end() :]
+
 lc_path.write_text(src, encoding="utf-8")
 
 # 1e. Patch SettingsActivity.smali:
@@ -230,7 +304,7 @@ hp_path.write_text(hp_src.replace(hp_anchor, hp_patch, 1), encoding="utf-8")
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
 strings = strings_path.read_text(encoding="utf-8")
 old_desc = "Genie app open/close animation for the OriginOS 7 launcher"
-new_desc = "Genie app open/close animation for OriginOS 6 &amp; 7 launcher"
+new_desc = "Genie app open/close animation for OriginOS 5, 6 &amp; 7 launcher"
 assert old_desc in strings, "Expected description string not found"
 extra_en = """    <string name="force_stop_launcher">Force stop launcher</string>
     <string name="force_stop_note">Restarts the system launcher and returns to the home screen. Useful after updating the module or if an animation gets stuck.</string>
@@ -254,7 +328,7 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="gh_sync_at">Live synced · %1$s</string>
     <string name="gh_sync_never">Tap to sync with GitHub</string>
     <string name="gh_browser_fail">No browser available</string>
-    <string name="gh_role_port">OriginOS 6 port</string>
+    <string name="gh_role_port">OriginOS 5 &amp; 6 port</string>
     <string name="gh_role_orig">Original author · OS 7</string>
     <string name="gh_orig_repo_title">Original repository (OS 7)</string>
 </resources>"""
@@ -272,7 +346,7 @@ LOCALES = {
     <string name="both">Cửa sổ</string>
     <string name="closing">Khi đóng ứng dụng</string>
     <string name="corners">Bo góc</string>
-    <string name="description">Hiệu ứng mở/đóng ứng dụng kiểu Genie cho trình khởi chạy OriginOS 6 &amp; 7</string>
+    <string name="description">Hiệu ứng mở/đóng ứng dụng kiểu Genie cho trình khởi chạy OriginOS 5, 6 &amp; 7</string>
     <string name="disconnected">Trình khởi chạy chưa thể đọc các cài đặt này. Hãy bật mô-đun này trong LSPosed cho trình khởi chạy hệ thống, sau đó mở lại màn hình này.</string>
     <string name="dramatic">Mạnh</string>
     <string name="genie">Hiệu ứng Genie</string>
@@ -310,7 +384,7 @@ LOCALES = {
     <string name="gh_sync_at">Đồng bộ trực tiếp · %1$s</string>
     <string name="gh_sync_never">Nhấn để đồng bộ từ GitHub</string>
     <string name="gh_browser_fail">Không tìm thấy trình duyệt</string>
-    <string name="gh_role_port">Port OriginOS 6</string>
+    <string name="gh_role_port">Port OriginOS 5 &amp; 6</string>
     <string name="gh_role_orig">Tác giả gốc · OS 7</string>
     <string name="gh_orig_repo_title">Kho gốc (OriginOS 7)</string>
 </resources>
@@ -324,7 +398,7 @@ LOCALES = {
     <string name="both">Окно</string>
     <string name="closing">Закрытие приложения</string>
     <string name="corners">Скругление углов</string>
-    <string name="description">Анимация открытия и закрытия приложений «Джинн» для лаунчера OriginOS 6 и 7</string>
+    <string name="description">Анимация открытия и закрытия приложений «Джинн» для лаунчера OriginOS 5, 6 и 7</string>
     <string name="disconnected">Лаунчер пока не может прочитать эти настройки. Включите этот модуль в LSPosed для системного лаунчера и откройте экран снова.</string>
     <string name="dramatic">Ярко</string>
     <string name="genie">Анимация «Джинн»</string>
@@ -362,7 +436,7 @@ LOCALES = {
     <string name="gh_sync_at">Синхронизировано · %1$s</string>
     <string name="gh_sync_never">Нажмите для синхронизации</string>
     <string name="gh_browser_fail">Браузер не найден</string>
-    <string name="gh_role_port">Порт OriginOS 6</string>
+    <string name="gh_role_port">Порт OriginOS 5 и 6</string>
     <string name="gh_role_orig">Автор оригинала · OS 7</string>
     <string name="gh_orig_repo_title">Оригинальный репо (OS 7)</string>
 </resources>
@@ -376,7 +450,7 @@ LOCALES = {
     <string name="both">窗口</string>
     <string name="closing">关闭应用</string>
     <string name="corners">圆角大小</string>
-    <string name="description">适用于 OriginOS 6 和 7 桌面的神奇效果应用打开/关闭动画</string>
+    <string name="description">适用于 OriginOS 5、6 和 7 桌面的神奇效果应用打开/关闭动画</string>
     <string name="disconnected">桌面暂时无法读取这些设置。请在 LSPosed 中为系统桌面启用此模块，然后重新打开此页面。</string>
     <string name="dramatic">夸张</string>
     <string name="genie">神奇效果动画</string>
@@ -414,7 +488,7 @@ LOCALES = {
     <string name="gh_sync_at">实时同步 · %1$s</string>
     <string name="gh_sync_never">点击从 GitHub 同步</string>
     <string name="gh_browser_fail">未找到浏览器</string>
-    <string name="gh_role_port">OriginOS 6 移植</string>
+    <string name="gh_role_port">OriginOS 5 &amp; 6 移植</string>
     <string name="gh_role_orig">原作者 · OS 7</string>
     <string name="gh_orig_repo_title">原版仓库（OriginOS 7）</string>
 </resources>
@@ -428,7 +502,7 @@ LOCALES = {
     <string name="both">視窗</string>
     <string name="closing">關閉應用程式</string>
     <string name="corners">圓角大小</string>
-    <string name="description">適用於 OriginOS 6 與 7 桌面的神奇效果應用程式開啟/關閉動畫</string>
+    <string name="description">適用於 OriginOS 5、6 與 7 桌面的神奇效果應用程式開啟/關閉動畫</string>
     <string name="disconnected">桌面暫時無法讀取這些設定。請在 LSPosed 中為系統桌面啟用此模組，然後重新開啟此頁面。</string>
     <string name="dramatic">誇張</string>
     <string name="genie">神奇效果動畫</string>
@@ -466,7 +540,7 @@ LOCALES = {
     <string name="gh_sync_at">即時同步 · %1$s</string>
     <string name="gh_sync_never">點擊從 GitHub 同步</string>
     <string name="gh_browser_fail">找不到瀏覽器</string>
-    <string name="gh_role_port">OriginOS 6 移植</string>
+    <string name="gh_role_port">OriginOS 5 &amp; 6 移植</string>
     <string name="gh_role_orig">原作者 · OS 7</string>
     <string name="gh_orig_repo_title">原版倉庫（OriginOS 7）</string>
 </resources>
@@ -526,8 +600,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
 
 # 3. Bump version metadata cleanly
 yml = yml_path.read_text(encoding="utf-8")
-yml = re.sub(r"versionCode:\s*9\b", "versionCode: 10", yml)
-yml = re.sub(r"versionName:\s*1\.8\b", "versionName: 1.8-os6", yml)
+yml = re.sub(r"versionCode:\s*9\b", "versionCode: 11", yml)
+yml = re.sub(r"versionName:\s*1\.8\b", "versionName: 1.8.1-os56", yml)
 yml_path.write_text(yml, encoding="utf-8")
 
 print(f"Patched LauncherContract.smali ({field_count} fields), strings.xml, styles/colors, and apktool.yml successfully.")

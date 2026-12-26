@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**OriginOS 7 丝滑神奇效果（Genie）应用打开/关闭动画 — 完整移植适配 OriginOS 6**
+**OriginOS 7 丝滑神奇效果（Genie）应用打开/关闭动画 — 完整移植适配 OriginOS 5 与 6**
 
 [Tiếng Việt](README.md) · [English](README.en.md) · 🌐 **简体中文** · [Русский](README.ru.md)
 
@@ -12,7 +12,7 @@
 [![下载量](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![协议](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=%E5%8D%8F%E8%AE%AE)](LICENSE)
 <br>
-![OriginOS](https://img.shields.io/badge/OriginOS-6%20%26%207-34C759?style=flat-square&logo=android&logoColor=white)
+![OriginOS](https://img.shields.io/badge/OriginOS-5%20%C2%B7%206%20%C2%B7%207-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-%E7%B3%BB%E7%BB%9F%E6%A1%8C%E9%9D%A2-FF9500?style=flat-square)
 ![多语言](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,15 +22,15 @@
 
 ---
 
-**OriginGenie OS6** 将原本仅支持 OriginOS 7 的 LSPosed 模块 **OriginGenie 1.8** 完整移植至 **OriginOS 6**（vivo / iQOO），并新增一键强行停止桌面、4 语言即时切换以及作者与 GitHub 实时同步卡片。
+**OriginGenie OS6** 将原本仅支持 OriginOS 7 的 LSPosed 模块 **OriginGenie 1.8**（原作者 `@proshiv85-byte`）完整移植至 **OriginOS 5 与 OriginOS 6**（vivo / iQOO）— **单个通用 APK 同时支持 OriginOS 5、6 与 7**，并新增一键强行停止桌面、4 语言即时切换与双作者 GitHub 实时同步卡片。
 
-> 📱 已在 **iQOO Z9 Turbo**（**OriginOS 6** · Android 16 / SDK 36 · `com.bbk.launcher2 16.0.0.811` · LSPosed）实机验证通过。
+> 📱 已完整验证 **OriginOS 6**（`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo）与 **OriginOS 5**（`com.bbk.launcher2 15.0.1.690` · Android 15）· LSPosed。
 
 ## ✨ 核心功能
 
 | | |
 | :--- | :--- |
-| 🪄 **同时兼容 OriginOS 6 与 7** | 三层解析机制（`Os6Contract`）：保留 OriginOS 7 原生路径、OriginOS 6（`16.0.0.811`）51/51 符号快速匹配，以及面向其他 OS 6 版本的通用结构自动探测。 |
+| 🪄 **同时兼容 OriginOS 5、6 与 7** | 自动适配三代桌面：保留 OriginOS 7 原生路径、OriginOS 6（`Os6Contract`，`16.0.0.811` 快速路径 + 自动探测）与 OriginOS 5（`Os5Contract`，`15.0.1.690` 快速路径 + 自动探测）。 |
 | 🌊 **丝滑神奇效果曲线** | 打开与关闭应用时窗口沿三次贝塞尔曲线平滑变形，完整支持动画中途打断与反向回弹。 |
 | 🎛️ **4 套预设与详细微调** | 轻柔 / 标准 / 轻快 / 夸张一键切换，支持分别调节打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度与圆角，并带实时预览。 |
 | 🔄 **一键强行停止桌面** | 内置重启 `com.bbk.launcher2` 按钮，双层回退（Root `su` → 带发送方身份校验 `setShareIdentityEnabled(true)` 的有序广播通知桌面重启）并自动返回主屏幕。 |
@@ -39,7 +39,7 @@
 
 ## 📥 安装步骤
 
-1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8-OS6.apk`** 并安装。
+1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.1-OS5-6-7.apk`** 并安装。
 2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（`com.bbk.launcher2`）。
 3. 打开 **OriginGenie**，选好预设后点击应用内的 **强行停止桌面** 即可立即生效。
 
@@ -49,7 +49,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# 输出：dist/OriginGenie-1.8-OS6.apk
+# 输出：dist/OriginGenie-1.8.1-OS5-6-7.apk
 ```
 
 ## 👤 作者与致谢

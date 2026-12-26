@@ -1,8 +1,12 @@
 package io.github.genie.originos;
 
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.view.SurfaceControl;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import kotlin.Pair;
@@ -72,5 +76,49 @@ public final class LauncherContract {
 
     final class Springs {
         public Springs(String owner, String rects, String value) {}
+    }
+
+    public static final class Launch {
+        private final RectF from;
+        private final RectF to;
+        private final float fromRadius;
+        private final float toRadius;
+        private final float fromAlpha;
+        private final LegSpec leg;
+
+        public Launch(RectF from, RectF to, float fromRadius, float toRadius, float fromAlpha, LegSpec leg) {
+            this.from = from;
+            this.to = to;
+            this.fromRadius = fromRadius;
+            this.toRadius = toRadius;
+            this.fromAlpha = fromAlpha;
+            this.leg = leg;
+        }
+
+        public RectF getFrom() { return from; }
+        public RectF getTo() { return to; }
+        public float getFromRadius() { return fromRadius; }
+        public float getToRadius() { return toRadius; }
+        public float getFromAlpha() { return fromAlpha; }
+        public LegSpec getLeg() { return leg; }
+    }
+
+    public static final class Window {
+        private final ArrayList<Object> list;
+        private final int index;
+        private final SurfaceControl leash;
+        private final Rect bounds;
+
+        public Window(ArrayList<Object> list, int index, SurfaceControl leash, Rect bounds) {
+            this.list = list;
+            this.index = index;
+            this.leash = leash;
+            this.bounds = bounds;
+        }
+
+        public ArrayList<Object> getList() { return list; }
+        public int getIndex() { return index; }
+        public SurfaceControl getLeash() { return leash; }
+        public Rect getBounds() { return bounds; }
     }
 }

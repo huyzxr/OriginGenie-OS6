@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**Hiệu ứng mở/đóng ứng dụng dạng Genie mượt mà của OriginOS 7 — port hoàn chỉnh lên OriginOS 6**
+**Hiệu ứng mở/đóng ứng dụng dạng Genie mượt mà của OriginOS 7 — port hoàn chỉnh lên OriginOS 5 &amp; 6**
 
 🌐 **Tiếng Việt** · [English](README.en.md) · [简体中文](README.zh.md) · [Русский](README.ru.md)
 
@@ -12,7 +12,7 @@
 [![Lượt tải](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=L%C6%B0%E1%BB%A3t%20t%E1%BA%A3i)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![Giấy phép](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=Gi%E1%BA%A5y%20ph%C3%A9p)](LICENSE)
 <br>
-![OriginOS](https://img.shields.io/badge/OriginOS-6%20%26%207-34C759?style=flat-square&logo=android&logoColor=white)
+![OriginOS](https://img.shields.io/badge/OriginOS-5%20%C2%B7%206%20%C2%B7%207-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-System%20Launcher-FF9500?style=flat-square)
 ![Ngôn ngữ](https://img.shields.io/badge/Ng%C3%B4n%20ng%E1%BB%AF-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,32 +22,32 @@
 
 ---
 
-**OriginGenie OS6** là bản port và nâng cấp từ module LSPosed **OriginGenie 1.8** (vốn chỉ hỗ trợ OriginOS 7) để hoạt động mượt mà trên **OriginOS 6** của các thiết bị vivo / iQOO, đồng thời bổ sung nút buộc dừng launcher, giao diện 4 ngôn ngữ và thẻ Tác giả / GitHub đồng bộ thời gian thực.
+**OriginGenie OS6** là bản port đa thế hệ và nâng cấp từ module LSPosed **OriginGenie 1.8** (tác giả gốc `@proshiv85-byte`, vốn dành cho OriginOS 7) để hoạt động mượt mà trên cả **OriginOS 5, OriginOS 6 và OriginOS 7** của các thiết bị vivo / iQOO — chỉ với **1 file APK duy nhất**, bổ sung nút buộc dừng launcher, giao diện 4 ngôn ngữ và 2 thẻ Tác giả / GitHub đồng bộ thời gian thực.
 
-> 📱 Đã kiểm chứng thực tế trên **iQOO Z9 Turbo** (**OriginOS 6** · Android 16 / SDK 36 · `com.bbk.launcher2 16.0.0.811` · LSPosed).
+> 📱 Đã kiểm chứng trên cả **OriginOS 6** (`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo) và **OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
 
 ## ✨ Tính năng nổi bật
 
 | | |
 | :--- | :--- |
-| 🪄 **Tương thích OriginOS 6 &amp; 7** | Cơ chế phân giải 3 tầng (`Os6Contract`): giữ nguyên OriginOS 7, ánh xạ nhanh đã kiểm chứng 51/51 ký hiệu trên OriginOS 6 (`16.0.0.811`), và tự động dò cấu trúc cho các bản OS 6 khác. |
+| 🪄 **Tương thích OriginOS 5, 6 &amp; 7** | Tự động nhận diện 3 thế hệ launcher: giữ nguyên OriginOS 7, hỗ trợ OriginOS 6 (`Os6Contract` — fast path `16.0.0.811` + tự dò cấu trúc), và hỗ trợ OriginOS 5 (`Os5Contract` — fast path `15.0.1.690` + tự dò cấu trúc). |
 | 🌊 **Hiệu ứng Genie mượt mà** | Biến dạng cửa sổ theo đường cong Bézier khi mở/đóng ứng dụng, hỗ trợ đảo chiều mượt khi vuốt ngắt quãng giữa chừng. |
 | 🎛️ **4 preset &amp; thanh trượt chi tiết** | Chọn nhanh **Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật** hoặc chỉnh riêng tốc độ, độ cong, độ kéo giãn, độ cao bật về và bo góc kèm bản xem trước trực tiếp. |
 | 🔄 **Buộc dừng launcher 1 chạm** | Nút buộc dừng `com.bbk.launcher2` tích hợp ngay trong app với cơ chế 2 lớp (Root `su` → Broadcast xác thực danh tính `setShareIdentityEnabled(true)` sang launcher đã hook), sau đó tự quay về màn hình chính. |
 | 🌐 **4 ngôn ngữ tích hợp** | **Tiếng Việt · English · 中文 (Giản thể &amp; Phồn thể) · Русский** — đổi trực tiếp trong app không cần đổi ngôn ngữ hệ thống. |
 | 👤 **Tác giả &amp; GitHub thời gian thực** | Hiển thị avatar, tiểu sử tác giả, số sao repo và bản phát hành mới nhất từ GitHub API (dùng `ETag`, cache ngoại tuyến, báo huy hiệu `MỚI` khi có bản cập nhật). |
 
-## 🧩 Kiến trúc Port OriginOS 6 (`Os6Contract`)
+## 🧩 Kiến trúc Port đa thế hệ (`Os6Contract` + `Os5Contract`)
 
-`com.bbk.launcher2` trên OriginOS 6 thay đổi sơ đồ rối mã (obfuscation) so với OriginOS 7. `Os6Contract.java` tự động phân giải theo 3 tầng an toàn:
+Mỗi thế hệ OriginOS dùng cấu trúc chuyển cảnh và sơ đồ rối mã `com.bbk.launcher2` khác nhau. Module tự phân giải an toàn theo 3 nhánh:
 
-1. **Tầng 1 — OriginOS 7 nguyên bản**: kiểm tra chữ ký gốc `u.m.m(Object):int`; nếu khớp sẽ giữ nguyên 100% logic gốc.
-2. **Tầng 2 — Ánh xạ nhanh OriginOS 6**: khớp trực tiếp trên bản `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j` / `f.a` / `f.k` / `e.c`).
-3. **Tầng 3 — Tự động dò cấu trúc**: lần từ các lớp không bị rối mã (`apptransition.sfanim.Transition`, `WindowTransition`, `LauncherAppTransition`, `VivoFloatingIconView`) để hoạt động được trên nhiều bản cập nhật OriginOS 6 khác nhau mà không gây văng launcher.
+1. **OriginOS 7 nguyên bản**: kiểm tra chữ ký gốc `u.m.m(Object):int`; nếu khớp sẽ giữ nguyên 100% logic gốc.
+2. **OriginOS 6 (`Os6Contract.java`)**: ánh xạ nhanh đã kiểm chứng 51/51 ký hiệu trên `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j`) + tự dò cấu trúc từ `apptransition.sfanim.*` cho các bản OS 6 khác.
+3. **OriginOS 5 (`Os5Contract.java`)**: bộ chuyển đổi riêng cho `com.bbk.launcher2.quickstepAppTransition.remote.*` (đã kiểm chứng trên `15.0.1.690`: `remote.b`, `j$c`, `LauncherAppTransition`, mảng `mSpringParams[24]`, `IconController`) + tự dò cấu trúc cho các bản OS 5 khác.
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-1.8-OS6.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-1.8.1-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **System Launcher** (`com.bbk.launcher2`).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -59,7 +59,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-1.8-OS6.apk
+# Sản phẩm: dist/OriginGenie-1.8.1-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công

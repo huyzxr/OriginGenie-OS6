@@ -61,17 +61,29 @@ final class Os6Contract {
         if (isOriginOs7Default(loader)) {
             return false;
         }
-        Os6Contract resolver = new Os6Contract(loader);
+        // Check if this is OriginOS 6 (apptransition.sfanim.Transition) vs OriginOS 5 (quickstepAppTransition.remote.Transition)
+        if (tryType(loader, TRANSITION) != null) {
+            Os6Contract resolver = new Os6Contract(loader);
+            try {
+                resolver.fillKnownOs6(contract);
+                Log.INSTANCE.i("OriginOS 6 launcher contract matched (fast path, icons=" + (contract.icons != null) + ")");
+                return true;
+            } catch (ReflectiveOperationException | IllegalStateException | LinkageError fastPathMiss) {
+                Log.INSTANCE.i("OriginOS 6 fast path skipped (" + fastPathMiss.getMessage() + "), trying dynamic discovery");
+                resolver.fillDynamic(contract);
+                Log.INSTANCE.i("OriginOS 6 launcher contract matched (dynamic: bridge="
+                        + contract.bridge.getName() + ", icons=" + (contract.icons != null) + ")");
+                return true;
+            }
+        }
+        return Os5Contract.resolve(contract, loader);
+    }
+
+    private static Class<?> tryType(ClassLoader loader, String name) {
         try {
-            resolver.fillKnownOs6(contract);
-            Log.INSTANCE.i("OriginOS 6 launcher contract matched (fast path, icons=" + (contract.icons != null) + ")");
-            return true;
-        } catch (ReflectiveOperationException | IllegalStateException | LinkageError fastPathMiss) {
-            Log.INSTANCE.i("OriginOS 6 fast path skipped (" + fastPathMiss.getMessage() + "), trying dynamic discovery");
-            resolver.fillDynamic(contract);
-            Log.INSTANCE.i("OriginOS 6 launcher contract matched (dynamic: bridge="
-                    + contract.bridge.getName() + ", icons=" + (contract.icons != null) + ")");
-            return true;
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException | LinkageError ignored) {
+            return null;
         }
     }
 
