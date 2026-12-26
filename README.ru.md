@@ -1,0 +1,68 @@
+<div align="center">
+
+<img src="art/banner.png" alt="OriginGenie OS6 — Анимация открытия и закрытия приложений Genie для OriginOS 6 и 7" width="100%">
+
+# OriginGenie OS6
+
+**Плавная анимация открытия и закрытия приложений Genie из OriginOS 7 — полный порт на OriginOS 6**
+
+[Tiếng Việt](README.md) · [English](README.en.md) · [简体中文](README.zh.md) · 🌐 **Русский**
+
+[![Релиз](https://img.shields.io/github/v/release/huyzxr/OriginGenie-OS6?style=for-the-badge&color=6A45FF&label=%D0%A0%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/huyzxr/OriginGenie-OS6/releases/latest)
+[![Загрузки](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8)](https://github.com/huyzxr/OriginGenie-OS6/releases)
+[![Лицензия](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F)](LICENSE)
+<br>
+![OriginOS](https://img.shields.io/badge/OriginOS-6%20%26%207-34C759?style=flat-square&logo=android&logoColor=white)
+![LSPosed](https://img.shields.io/badge/LSPosed-System%20Launcher-FF9500?style=flat-square)
+![Языки](https://img.shields.io/badge/%D0%AF%D0%B7%D1%8B%D0%BA%D0%B8-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
+
+### [⬇️ Скачать последний APK](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) · [🌐 Сайт и интерактивное демо](https://huyzxr.github.io/OriginGenie-OS6/?lang=ru)
+
+</div>
+
+---
+
+**OriginGenie OS6** — порт и расширенная версия LSPosed-модуля **OriginGenie 1.8** (изначально для OriginOS 7), адаптированная для **OriginOS 6** на устройствах vivo / iQOO. Добавлены кнопка остановки лаунчера в 1 касание, 4 языка интерфейса и живая синхронизация профиля автора и релизов с GitHub.
+
+> 📱 Проверено на **iQOO Z9 Turbo** (**OriginOS 6** · Android 16 / SDK 36 · `com.bbk.launcher2 16.0.0.811` · LSPosed).
+
+## ✨ Возможности
+
+| | |
+| :--- | :--- |
+| 🪄 **Поддержка OriginOS 6 и 7** | 3-уровневый резолвер (`Os6Contract`): нативный путь для OriginOS 7, быстрый проверенный путь для OriginOS 6 (`16.0.0.811`, 51/51 символов) и структурный автопоиск для других сборок OS 6. |
+| 🌊 **Плавный эффект Genie** | Искажение окна по кривой Безье при открытии и закрытии с поддержкой прерывания анимации на лету. |
+| 🎛️ **4 пресета и точные ползунки** | Мягкий / Стандарт / Быстрый / Эффектный, а также индивидуальная настройка скорости, изгиба, растяжения, высоты подскока и углов с живым предпросмотром. |
+| 🔄 **Остановка лаунчера в 1 касание** | Перезапуск `com.bbk.launcher2` прямо из настроек с 2-уровневым резервом (Root `su` → broadcast с проверкой отправителя `setShareIdentityEnabled(true)` в лаунчер) и возвратом на рабочий стол. |
+| 🌐 **4 встроенных языка** | **Вьетнамский · Английский · Китайский (упр. и трад.) · Русский** — переключение прямо в приложении. |
+| 👤 **Автор и GitHub в реальном времени** | Синхронизация аватара, профиля, звёзд и последнего релиза через GitHub API с `ETag`, офлайн-кешем и значком `НОВ.` при выходе обновления. |
+
+## 📥 Установка
+
+1. Скачайте **`OriginGenie-1.8-OS6.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
+2. Откройте **LSPosed → Модули → OriginGenie**, включите модуль и выберите область **Системный рабочий стол** (`com.bbk.launcher2`).
+3. Откройте **OriginGenie**, выберите пресет и нажмите **Остановить лаунчер** внутри приложения.
+
+## 🛠️ Сборка из исходников
+
+```bash
+git clone https://github.com/huyzxr/OriginGenie-OS6.git
+cd OriginGenie-OS6
+./build.sh /path/to/OriginGenie-1.8.apk
+# Результат: dist/OriginGenie-1.8-OS6.apk
+```
+
+## 👤 Автор
+
+<table>
+  <tr>
+    <td><a href="https://github.com/huyzxr"><img src="https://github.com/huyzxr.png?size=160" width="80" alt="huyzxr"></a></td>
+    <td><b><a href="https://github.com/huyzxr">@huyzxr</a></b><br>OriginGenie-OS6 · <a href="https://github.com/huyzxr/OriginManager">OriginManager</a> · <a href="https://github.com/huyzxr/vivo-iqoo-thermal-killer">vivo/iQOO Thermal Killer</a> · <a href="https://github.com/huyzxr/SmoothOrigin">SmoothOrigin</a></td>
+  </tr>
+</table>
+
+Если проект оказался полезен, поставьте ему ⭐!
+
+## 📄 Лицензия
+
+Код порта, дополнительные модули, переводы и сайт распространяются по лицензии [MIT](LICENSE). Благодарность автору оригинального **OriginGenie 1.8** (OriginOS 7).

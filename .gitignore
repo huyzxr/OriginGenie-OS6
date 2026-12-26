@@ -1,0 +1,12 @@
+# Never commit signing keys
+keystore/
+*.jks
+*.keystore
+
+# Build outputs (release APKs are published via GitHub Releases)
+build/
+dist/
+*.log
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>OriginGenie OS6 — Hiệu ứng mở/đóng ứng dụng dạng Genie cho OriginOS 6 &amp; 7</title>
+<meta name="description" content="Port hoàn chỉnh hiệu ứng mở/đóng ứng dụng dạng Genie của OriginOS 7 lên OriginOS 6 (vivo / iQOO). Hỗ trợ LSPosed, tự động nhận diện cấu trúc launcher, nút buộc dừng launcher, 4 ngôn ngữ và đồng bộ GitHub thời gian thực.">
+<meta name="theme-color" content="#5B47FF">
+<meta property="og:title" content="OriginGenie OS6 — Genie Animation for OriginOS 6 &amp; 7">
+<meta property="og:description" content="Hiệu ứng mở/đóng ứng dụng dạng Genie mượt mà cho OriginOS 6 &amp; 7. Module LSPosed mã nguồn mở, 4 ngôn ngữ, buộc dừng launcher 1 chạm.">
+<meta property="og:image" content="https://huyzxr.github.io/OriginGenie-OS6/banner.png">
+<meta property="og:url" content="https://huyzxr.github.io/OriginGenie-OS6/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --b1:#2D6BFF; --b2:#6A45FF; --b3:#B43CF0; --amber:#FFC145; --ok:#30B058;
+  --bg:#F5F6FB; --card:#FFFFFF; --card2:#EFEFF8; --t1:#0B0B14; --t2:#5B5C6E;
+  --line:rgba(20,20,50,.09); --line-strong:rgba(106,69,255,.30);
+  --soft:rgba(106,69,255,.09); --soft-hover:rgba(106,69,255,.16);
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 14px 40px -18px rgba(40,30,120,.22);
+  --shadow-lg:0 24px 60px -22px rgba(45,35,140,.34);
+  --r:22px; --grad:linear-gradient(135deg,var(--b1),var(--b2) 52%,var(--b3));
+  --kicker:#6A45FF;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#07070D; --card:#12121C; --card2:#1A1A28; --t1:#F3F4FA; --t2:#9B9CB3;
+    --line:rgba(255,255,255,.09); --line-strong:rgba(157,140,255,.36);
+    --soft:rgba(140,110,255,.15); --soft-hover:rgba(140,110,255,.23);
+    --shadow:0 1px 0 rgba(255,255,255,.03); --shadow-lg:0 26px 64px -24px rgba(0,0,0,.8);
+    --kicker:#A594FF;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#07070D; --card:#12121C; --card2:#1A1A28; --t1:#F3F4FA; --t2:#9B9CB3;
+  --line:rgba(255,255,255,.09); --line-strong:rgba(157,140,255,.36);
+  --soft:rgba(140,110,255,.15); --soft-hover:rgba(140,110,255,.23);
+  --shadow:0 1px 0 rgba(255,255,255,.03); --shadow-lg:0 26px 64px -24px rgba(0,0,0,.8);
+  --kicker:#A594FF;
+}
+
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{
+  font:16px/1.62 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC","Noto Sans","Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--t1);-webkit-font-smoothing:antialiased;
+  transition:background-color .2s ease,color .2s ease;
+}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit;color:inherit}
+code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  font-size:.88em;background:var(--soft);color:var(--kicker);
+  padding:2px 7px;border-radius:7px;
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px}
+
+/* ---- Navbar ---- */
+nav{
+  position:sticky;top:0;z-index:40;
+  backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
+  background:color-mix(in srgb,var(--bg) 82%,transparent);
+  border-bottom:1px solid var(--line);
+}
+nav .wrap{display:flex;align-items:center;gap:16px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.25px;flex-shrink:0}
+.brand img{width:32px;height:32px;border-radius:9px;box-shadow:0 4px 12px -4px rgba(106,69,255,.55)}
+.brand-badge{
+  font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;
+  background:var(--soft);color:var(--kicker);letter-spacing:.3px;
+}
+.links{display:flex;gap:22px;margin-left:auto;font-size:14.5px;font-weight:500;color:var(--t2)}
+.links a{padding:6px 0;transition:color .15s}
+.links a:hover{color:var(--t1)}
+.nav-end{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.pill{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid var(--line);background:var(--card);border-radius:999px;
+  padding:8px 13px;font-weight:600;font-size:13.5px;line-height:1.2;color:var(--t1);
+  cursor:pointer;white-space:nowrap;transition:border-color .15s,background-color .15s,transform .15s;
+}
+.pill:hover{border-color:var(--line-strong);background:var(--card2)}
+.pill:active{transform:scale(.97)}
+.pill.icon-only{width:36px;height:36px;padding:0}
+.pill svg{width:16px;height:16px;flex:none}
+.chev{width:13px;height:13px;opacity:.65;transition:transform .18s ease}
+.lang-wrap.open .chev{transform:rotate(180deg)}
+
+.lang-wrap{position:relative}
+.lang-menu{
+  position:absolute;top:calc(100% + 8px);right:0;min-width:196px;padding:6px;
+  background:var(--card);border:1px solid var(--line);border-radius:16px;
+  box-shadow:var(--shadow-lg);
+  opacity:0;visibility:hidden;transform:translateY(-6px) scale(.97);
+  transform-origin:top right;transition:opacity .16s ease,transform .16s ease,visibility .16s;
+  z-index:50;
+}
+.lang-wrap.open .lang-menu{opacity:1;visibility:visible;transform:translateY(0) scale(1)}
+.lang-opt{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:9px 12px;border:0;border-radius:11px;background:transparent;
+  font-size:14px;font-weight:600;text-align:left;cursor:pointer;color:var(--t1);
+  transition:background-color .14s,color .14s;
+}
+.lang-opt:hover{background:var(--soft)}
+.lang-opt .code-tag{font-size:11.5px;font-weight:700;color:var(--t2);letter-spacing:.4px}
+.lang-opt.active{background:var(--soft);color:var(--kicker)}
+.lang-opt.active .code-tag{color:var(--kicker)}
+.lang-opt .chk{opacity:0;font-weight:800}
+.lang-opt.active .chk{opacity:1}
+
+@media (max-width:900px){.links{display:none}.nav-end{margin-left:auto}}
+@media (max-width:460px){.gh-txt,.brand-badge{display:none}.brand{font-size:16px}.pill{padding:7px 11px}}
+
+/* ---- Hero ---- */
+.hero{position:relative;overflow:hidden;color:#fff;background:var(--grad)}
+.hero::before{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(880px 540px at 12% 0%,rgba(255,255,255,.28),transparent 60%),
+    radial-gradient(660px 480px at 88% 92%,rgba(255,193,69,.24),transparent 62%);
+}
+.hero::after{
+  content:"";position:absolute;inset:0;
+  background-image:radial-gradient(rgba(255,255,255,.15) 1.2px,transparent 1.2px);
+  background-size:26px 26px;
+  mask-image:linear-gradient(90deg,transparent 25%,#000);
+  -webkit-mask-image:linear-gradient(90deg,transparent 25%,#000);
+  opacity:.55;
+}
+.hero .wrap{
+  position:relative;z-index:1;
+  display:grid;grid-template-columns:1.12fr .88fr;gap:42px;align-items:center;
+  padding-top:64px;padding-bottom:76px;
+}
+.chip{
+  display:inline-flex;align-items:center;gap:8px;
+  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border-radius:999px;padding:6px 14px;font-size:13.5px;font-weight:600;
+}
+.chip i{
+  width:8px;height:8px;border-radius:50%;background:#5CFF9D;
+  box-shadow:0 0 0 4px rgba(92,255,157,.28);
+  animation:pulse 2.2s infinite;
+}
+@keyframes pulse{
+  0%,100%{box-shadow:0 0 0 4px rgba(92,255,157,.28)}
+  50%{box-shadow:0 0 0 8px rgba(92,255,157,.08)}
+}
+h1{font-size:clamp(40px,5.8vw,66px);line-height:1.05;letter-spacing:-2px;margin:18px 0 14px;font-weight:850}
+.lead{font-size:clamp(16px,2vw,19px);opacity:.94;max-width:560px;line-height:1.6}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{
+  display:inline-flex;align-items:center;gap:10px;border-radius:16px;
+  padding:14px 22px;font-weight:700;font-size:15.5px;cursor:pointer;border:0;
+  transition:transform .16s ease,box-shadow .16s ease,background-color .16s ease;
+}
+.btn:hover{transform:translateY(-2px)}
+.btn:active{transform:translateY(0)}
+.btn.primary{background:#fff;color:#3B2BD6;box-shadow:0 16px 34px -12px rgba(20,10,80,.55)}
+.btn.primary:hover{box-shadow:0 22px 42px -12px rgba(20,10,80,.68)}
+.btn.primary small{font-weight:600;color:#6E64C7;font-size:12.5px}
+.btn.ghost{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.34);color:#fff;backdrop-filter:blur(8px)}
+.btn.ghost:hover{background:rgba(255,255,255,.24)}
+
+.meta{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;
+  margin-top:30px;max-width:540px;
+}
+.meta-item{
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);
+  border-radius:16px;padding:11px 13px;backdrop-filter:blur(8px);
+}
+.meta-item b{display:block;font-size:19px;line-height:1.2;letter-spacing:-.4px;font-weight:800}
+.meta-item span{font-size:12px;opacity:.84}
+
+/* ---- Interactive Genie Phone Playground ---- */
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px}
+.phone{
+  width:292px;border-radius:42px;padding:11px;
+  background:linear-gradient(145deg,rgba(255,255,255,.28),rgba(255,255,255,.07));
+  border:1px solid rgba(255,255,255,.32);
+  box-shadow:0 28px 70px -18px rgba(10,6,46,.65),inset 0 1px 0 rgba(255,255,255,.35);
+  backdrop-filter:blur(16px);
+}
+.screen-wrap{
+  position:relative;width:100%;aspect-ratio:9/17.2;border-radius:32px;overflow:hidden;
+  background:#0D0E1B;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;
+}
+canvas#genieCanvas{width:100%;height:100%;display:block}
+.phone-hint{
+  font-size:12.5px;font-weight:600;opacity:.88;text-align:center;
+  display:flex;align-items:center;gap:6px;
+}
+.preset-bar{
+  display:flex;flex-wrap:wrap;justify-content:center;gap:6px;
+  background:rgba(15,12,42,.28);border:1px solid rgba(255,255,255,.2);
+  padding:5px;border-radius:999px;backdrop-filter:blur(10px);
+}
+.preset-btn{
+  border:0;background:transparent;color:rgba(255,255,255,.82);
+  font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;
+  cursor:pointer;transition:background-color .16s,color .16s;
+}
+.preset-btn:hover{color:#fff;background:rgba(255,255,255,.12)}
+.preset-btn.active{background:#fff;color:#3B2BD6;box-shadow:0 4px 12px -4px rgba(0,0,0,.3)}
+
+@media (max-width:900px){
+  .hero .wrap{grid-template-columns:1fr;text-align:left;padding-top:44px;padding-bottom:58px}
+  .stage{margin-top:8px}
+  .meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* ---- Sections ---- */
+section{padding:76px 0}
+section.alt{background:var(--card2)}
+.sec-head{max-width:680px;margin-bottom:38px}
+.kicker{
+  display:inline-block;font-size:12.5px;font-weight:800;letter-spacing:1.1px;
+  text-transform:uppercase;color:var(--kicker);margin-bottom:8px;
+}
+h2{font-size:clamp(26px,3.6vw,38px);line-height:1.15;letter-spacing:-.9px;font-weight:850;margin-bottom:10px}
+.sub{font-size:16.5px;color:var(--t2);line-height:1.6}
+
+/* ---- Features Grid ---- */
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:1020px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.grid{grid-template-columns:1fr}}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:22px;box-shadow:var(--shadow);
+  transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;
+}
+.card:hover{transform:translateY(-3px);border-color:var(--line-strong);box-shadow:var(--shadow-lg)}
+.ic{
+  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+  font-size:22px;background:var(--soft);margin-bottom:14px;
+}
+.card h3{font-size:17px;font-weight:800;letter-spacing:-.2px;margin-bottom:6px}
+.card p{font-size:14.2px;color:var(--t2);line-height:1.58}
+
+/* ---- Architecture Tiers ---- */
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:860px){.tiers{grid-template-columns:1fr}}
+.tier{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:24px;box-shadow:var(--shadow);position:relative;overflow:hidden;
+}
+.tier-num{
+  display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;
+  color:var(--kicker);background:var(--soft);padding:5px 11px;border-radius:999px;margin-bottom:12px;
+}
+.tier h3{font-size:18px;font-weight:800;margin-bottom:8px}
+.tier p{font-size:14.5px;color:var(--t2);line-height:1.6}
+.tier ul{margin-top:12px;padding-left:18px;font-size:13.8px;color:var(--t2);display:grid;gap:6px}
+
+/* ---- Install Steps ---- */
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:860px){.steps{grid-template-columns:1fr}}
+.step{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:24px;box-shadow:var(--shadow);
+}
+.step-no{
+  width:36px;height:36px;border-radius:12px;background:var(--grad);color:#fff;
+  font-weight:850;display:grid;place-items:center;font-size:15px;margin-bottom:14px;
+  box-shadow:0 8px 20px -6px rgba(106,69,255,.65);
+}
+.step h3{font-size:17.5px;font-weight:800;margin-bottom:8px}
+.step p{font-size:14.5px;color:var(--t2);line-height:1.6}
+.notice{
+  margin-top:20px;background:var(--card);border:1px solid var(--line-strong);
+  border-radius:18px;padding:16px 20px;font-size:14.5px;color:var(--t2);
+  display:flex;align-items:flex-start;gap:12px;
+}
+.notice b{color:var(--t1)}
+
+/* ---- FAQ ---- */
+.faq{display:grid;gap:12px;max-width:860px}
+details{
+  background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:16px 20px;box-shadow:var(--shadow);transition:border-color .15s;
+}
+details[open]{border-color:var(--line-strong)}
+summary{
+  cursor:pointer;font-weight:750;font-size:15.8px;list-style:none;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+}
+summary::-webkit-details-marker{display:none}
+summary::after{
+  content:"+";font-size:20px;font-weight:500;color:var(--kicker);
+  transition:transform .18s ease;flex:none;
+}
+details[open] summary::after{transform:rotate(45deg)}
+details p{margin-top:11px;font-size:14.8px;color:var(--t2);line-height:1.65}
+
+/* ---- Live Author & Ecosystem ---- */
+.author-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:20px;align-items:stretch}
+@media (max-width:860px){.author-grid{grid-template-columns:1fr}}
+.author-card{
+  background:var(--card);border:1px solid var(--line);border-radius:26px;
+  overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column;
+}
+.author-banner{
+  height:92px;background:var(--grad);position:relative;padding:14px 18px;
+  display:flex;justify-content:flex-end;align-items:flex-start;
+}
+.author-banner span{
+  font-size:11.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;
+  color:rgba(255,255,255,.92);background:rgba(255,255,255,.16);
+  padding:4px 11px;border-radius:999px;backdrop-filter:blur(6px);
+}
+.author-body{padding:0 22px 22px;flex:1;display:flex;flex-direction:column}
+.author-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.avatar-ring{
+  width:92px;height:92px;border-radius:50%;padding:4px;margin-top:-46px;
+  background:var(--card);box-shadow:0 10px 24px -10px rgba(0,0,0,.35);
+  position:relative;z-index:1;flex:none;
+}
+.avatar-ring img{
+  width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;
+  background:var(--grad);
+}
+.author-name{font-size:22px;font-weight:850;margin-top:10px;letter-spacing:-.3px}
+.author-login{font-size:14.5px;color:var(--t2)}
+.author-bio{font-size:14.8px;color:var(--t1);margin-top:10px;line-height:1.58}
+.author-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.a-chip{
+  font-size:13px;font-weight:600;padding:6px 12px;border-radius:12px;
+  background:var(--card2);border:1px solid var(--line);
+}
+.sync-line{
+  margin-top:auto;padding-top:14px;font-size:12.5px;font-weight:600;
+  color:var(--ok);display:flex;align-items:center;gap:7px;
+}
+
+.eco-card{
+  background:var(--card);border:1px solid var(--line);border-radius:26px;
+  padding:24px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px;
+}
+.eco-card h3{font-size:18px;font-weight:800;margin-bottom:2px}
+.eco-row{
+  display:flex;align-items:center;gap:13px;padding:12px;border-radius:16px;
+  border:1px solid var(--line);background:var(--bg);
+  transition:border-color .15s,transform .15s;
+}
+.eco-row:hover{border-color:var(--line-strong);transform:translateX(3px)}
+.eco-ic{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+  font-size:19px;background:var(--soft);flex:none;
+}
+.eco-info{flex:1;min-width:0}
+.eco-info b{display:block;font-size:15px;font-weight:750}
+.eco-info span{display:block;font-size:13px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eco-arr{font-size:20px;color:var(--t2)}
+
+/* ---- Footer ---- */
+footer{
+  border-top:1px solid var(--line);padding:34px 0 46px;font-size:14px;color:var(--t2);
+}
+footer .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px}
+.f-links{display:flex;flex-wrap:wrap;gap:18px;font-weight:600}
+.f-links a:hover{color:var(--kicker)}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">
+      <img src="icon.svg" alt="OriginGenie icon">
+      <span>OriginGenie</span>
+      <span class="brand-badge">OS 6 &amp; 7</span>
+    </a>
+    <div class="links">
+      <a href="#features" data-i18n="nav_features">Tính năng</a>
+      <a href="#architecture" data-i18n="nav_arch">Kiến trúc OS 6</a>
+      <a href="#install" data-i18n="nav_install">Cài đặt</a>
+      <a href="#faq" data-i18n="nav_faq">Hỏi đáp</a>
+      <a href="#author" data-i18n="nav_author">Tác giả</a>
+    </div>
+    <div class="nav-end">
+      <div class="lang-wrap" id="langWrap">
+        <button class="pill" id="langBtn" type="button" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span id="langLabel">VI</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="lang-menu" role="menu">
+          <button class="lang-opt" data-lang="vi" type="button"><span>Tiếng Việt</span><span><span class="code-tag">VI</span> <span class="chk">✓</span></span></button>
+          <button class="lang-opt" data-lang="en" type="button"><span>English</span><span><span class="code-tag">EN</span> <span class="chk">✓</span></span></button>
+          <button class="lang-opt" data-lang="zh" type="button"><span>简体中文</span><span><span class="code-tag">ZH</span> <span class="chk">✓</span></span></button>
+          <button class="lang-opt" data-lang="ru" type="button"><span>Русский</span><span><span class="code-tag">RU</span> <span class="chk">✓</span></span></button>
+        </div>
+      </div>
+      <button class="pill icon-only" id="themeBtn" type="button" aria-label="Toggle theme" title="Light / Dark">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+      <a class="pill" href="https://github.com/huyzxr/OriginGenie-OS6" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        <span class="gh-txt">GitHub</span>
+      </a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <div class="chip"><i></i><span id="heroChip">LSPosed · OriginOS 6 &amp; 7 · v1.8-os6</span></div>
+      <h1>OriginGenie</h1>
+      <p class="lead" data-i18n="hero_lead">Mang hiệu ứng mở/đóng ứng dụng dạng Genie mềm mại của OriginOS 7 lên OriginOS 6 cho máy vivo / iQOO — đi kèm tự động nhận diện launcher, buộc dừng launcher 1 chạm, 4 ngôn ngữ và đồng bộ GitHub thời gian thực.</p>
+      <div class="cta">
+        <a class="btn primary" id="dlBtn" href="https://github.com/huyzxr/OriginGenie-OS6/releases/latest">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span data-i18n="cta_download">Tải APK mới nhất</span>
+          <small id="dlMeta">v1.8-os6</small>
+        </a>
+        <a class="btn ghost" href="https://github.com/huyzxr/OriginGenie-OS6" target="_blank" rel="noopener">
+          <span data-i18n="cta_source">Xem mã nguồn</span> ↗
+        </a>
+      </div>
+      <div class="meta">
+        <div class="meta-item"><b id="statVer">v1.8-os6</b><span data-i18n="stat_ver">Phiên bản</span></div>
+        <div class="meta-item"><b id="statDl">—</b><span data-i18n="stat_dl">Lượt tải</span></div>
+        <div class="meta-item"><b id="statStars">—</b><span data-i18n="stat_stars">Sao GitHub</span></div>
+        <div class="meta-item"><b>4</b><span data-i18n="stat_lang">Ngôn ngữ</span></div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <div class="phone">
+        <div class="screen-wrap" id="screenWrap" title="Tap any app icon">
+          <canvas id="genieCanvas"></canvas>
+        </div>
+      </div>
+      <div class="preset-bar" id="presetBar">
+        <button class="preset-btn" data-preset="subtle" type="button" data-i18n="p_subtle">Nhẹ nhàng</button>
+        <button class="preset-btn active" data-preset="standard" type="button" data-i18n="p_standard">Tiêu chuẩn</button>
+        <button class="preset-btn" data-preset="snappy" type="button" data-i18n="p_snappy">Nhanh gọn</button>
+        <button class="preset-btn" data-preset="dramatic" type="button" data-i18n="p_dramatic">Nổi bật</button>
+      </div>
+      <div class="phone-hint" data-i18n="playground_hint">✨ Nhấn vào bất kỳ biểu tượng ứng dụng nào để xem thử hiệu ứng Genie</div>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker" data-i18n="feat_kicker">Tính năng nổi bật</span>
+      <h2 data-i18n="feat_title">Đầy đủ sức mạnh của OriginGenie, tối ưu cho OriginOS 6</h2>
+      <p class="sub" data-i18n="feat_sub">Giữ nguyên độ mượt vật lý nguyên bản của OriginGenie 1.8 và bổ sung các tiện ích cần thiết nhất cho người dùng vivo / iQOO.</p>
+    </div>
+    <div class="grid">
+      <article class="card">
+        <div class="ic">🪄</div>
+        <h3 data-i18n="f1_t">Tương thích OriginOS 6 &amp; 7</h3>
+        <p data-i18n="f1_d">Port chuẩn xác cho BBKLauncher2 trên OriginOS 6 (đã kiểm chứng trên 16.0.0.811) đồng thời tự nhận diện cấu trúc cho các bản OS 6 khác và giữ nguyên hỗ trợ OS 7.</p>
+      </article>
+      <article class="card">
+        <div class="ic">🌊</div>
+        <h3 data-i18n="f2_t">Đường cong Genie vật lý</h3>
+        <p data-i18n="f2_d">Biến dạng lưới cửa sổ mượt mà theo đường cong Bézier khi mở và thu gọn ứng dụng về đúng biểu tượng đích, hỗ trợ cả thao tác ngắt quãng giữa chừng.</p>
+      </article>
+      <article class="card">
+        <div class="ic">🎛️</div>
+        <h3 data-i18n="f3_t">4 cấu hình sẵn &amp; tinh chỉnh sâu</h3>
+        <p data-i18n="f3_d">Chọn nhanh Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật hoặc tuỳ biến riêng Tốc độ, Độ cong, Độ kéo giãn, Độ cao bật về và Bo góc với bản xem trước trực tiếp.</p>
+      </article>
+      <article class="card">
+        <div class="ic">🔄</div>
+        <h3 data-i18n="f4_t">Buộc dừng launcher 1 chạm</h3>
+        <p data-i18n="f4_d">Nút khởi động lại hệ thống màn hình chính tích hợp sẵn với cơ chế dự phòng 2 lớp (Root su → Broadcast xác thực danh tính sang launcher) rồi tự về màn hình chính.</p>
+      </article>
+      <article class="card">
+        <div class="ic">🌐</div>
+        <h3 data-i18n="f5_t">4 ngôn ngữ chuyển đổi tức thì</h3>
+        <p data-i18n="f5_d">Tiếng Việt, English, 中文 (Giản thể &amp; Phồn thể), Русский — đổi trực tiếp trong app bằng nút ngôn ngữ mà không cần thay đổi ngôn ngữ hệ thống.</p>
+      </article>
+      <article class="card">
+        <div class="ic">⚡</div>
+        <h3 data-i18n="f6_t">Tác giả &amp; GitHub thời gian thực</h3>
+        <p data-i18n="f6_d">Tự đồng bộ avatar, tiểu sử tác giả, số sao repo và bản phát hành mới nhất qua GitHub REST API dùng ETag, có lưu đệm ngoại tuyến và huy hiệu báo bản mới.</p>
+      </article>
+      <article class="card">
+        <div class="ic">🌓</div>
+        <h3 data-i18n="f7_t">Giao diện Sáng / Tối bản địa</h3>
+        <p data-i18n="f7_d">Thiết kế thẻ bo tròn phong cách OriginOS, tự động chuyển đổi giữa chế độ sáng và tối theo hệ thống mà không cần khởi động lại ứng dụng.</p>
+      </article>
+      <article class="card">
+        <div class="ic">🛡️</div>
+        <h3 data-i18n="f8_t">An toàn &amp; mã nguồn mở</h3>
+        <p data-i18n="f8_d">Không quảng cáo, không theo dõi người dùng. Chỉ hook vào quá trình chuyển cảnh của System Launcher và không can thiệp phân vùng hệ thống.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="architecture">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker" data-i18n="arch_kicker">Kỹ thuật Port OriginOS 6</span>
+      <h2 data-i18n="arch_title">Cơ chế phân giải Launcher 3 tầng (Os6Contract)</h2>
+      <p class="sub" data-i18n="arch_sub">BBKLauncher2 trên OriginOS 6 thay đổi sơ đồ rối mã (obfuscation) so với OriginOS 7. OriginGenie OS6 dùng bộ phân giải thông minh 3 tầng để luôn ổn định và không làm văng launcher.</p>
+    </div>
+    <div class="tiers">
+      <div class="tier">
+        <span class="tier-num">TIER 1 · ORIGINOS 7</span>
+        <h3 data-i18n="t1_t">Giữ nguyên đường dẫn gốc</h3>
+        <p data-i18n="t1_d">Kiểm tra trước chữ ký nguyên bản <code>u.m.m(Object):int</code> của OriginOS 7. Nếu khớp, module chạy nguyên bản 100% không thay đổi hành vi.</p>
+      </div>
+      <div class="tier">
+        <span class="tier-num">TIER 2 · OS6 FAST PATH</span>
+        <h3 data-i18n="t2_t">Ánh xạ kiểm chứng OriginOS 6</h3>
+        <p data-i18n="t2_d">Nhận diện tức thì bản <code>com.bbk.launcher2</code> OriginOS 6 (kiểm chứng đầy đủ 51/51 ký hiệu trên bản <code>16.0.0.811</code>: <code>n.n</code>, <code>n.k</code>, <code>n.j</code>, <code>n.p</code>, <code>n.l</code>, <code>n.a</code>, <code>n.d</code>, <code>f.j</code>).</p>
+      </div>
+      <div class="tier">
+        <span class="tier-num">TIER 3 · AUTO-DISCOVERY</span>
+        <h3 data-i18n="t3_t">Tự dò cấu trúc cho mọi bản OS 6</h3>
+        <p data-i18n="t3_d">Nếu bản cập nhật launcher khác tên lớp bị rối mã, bộ dò tự lần theo các lớp công khai <code>Transition</code>, <code>WindowTransition</code>, <code>LauncherAppTransition</code> và <code>VivoFloatingIconView</code> để ghép hook tự động.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker" data-i18n="inst_kicker">Hướng dẫn cài đặt</span>
+      <h2 data-i18n="inst_title">Cài đặt nhanh trong 3 bước</h2>
+      <p class="sub" data-i18n="inst_sub">Yêu cầu máy vivo / iQOO chạy OriginOS 6 (hoặc OriginOS 7) đã cài LSPosed (Zygisk / Zygisk Next / ReZygisk).</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="step-no">1</div>
+        <h3 data-i18n="s1_t">Cài đặt APK</h3>
+        <p data-i18n="s1_d">Tải file <code>OriginGenie-1.8-OS6.apk</code> từ mục GitHub Releases và cài đặt như ứng dụng Android bình thường.</p>
+      </div>
+      <div class="step">
+        <div class="step-no">2</div>
+        <h3 data-i18n="s2_t">Kích hoạt trong LSPosed</h3>
+        <p data-i18n="s2_d">Mở <b>LSPosed → Mô-đun → OriginGenie</b>, bật công tắc và tích chọn phạm vi <b>System Launcher</b> (<code>com.bbk.launcher2</code>).</p>
+      </div>
+      <div class="step">
+        <div class="step-no">3</div>
+        <h3 data-i18n="s3_t">Buộc dừng Launcher &amp; trải nghiệm</h3>
+        <p data-i18n="s3_d">Mở <b>OriginGenie</b>, chỉnh preset yêu thích và nhấn nút <b>Buộc dừng launcher</b> ngay trong ứng dụng để áp dụng tức thì.</p>
+      </div>
+    </div>
+    <div class="notice">
+      <span>📱</span>
+      <div data-i18n="inst_tested"><b>Đã kiểm chứng thực tế:</b> iQOO Z9 Turbo · OriginOS 6 · Android 16 (SDK 36) · <code>com.bbk.launcher2 16.0.0.811</code> · LSPosed.</div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="faq">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker" data-i18n="faq_kicker">Câu hỏi thường gặp</span>
+      <h2 data-i18n="faq_title">Giải đáp nhanh</h2>
+    </div>
+    <div class="faq">
+      <details open>
+        <summary data-i18n="q1">Bản OriginOS 6 của tôi có phiên bản BBKLauncher2 khác 16.0.0.811 thì có chạy không?</summary>
+        <p data-i18n="a1">Có. Ngoài ánh xạ nhanh cho 16.0.0.811, OriginGenie OS6 tích hợp bộ dò cấu trúc tự động (Tier 3) lần theo các lớp giao diện chuyển cảnh không bị rối mã của launcher. Nếu cấu trúc tương thích, module sẽ tự khớp mà không cần sửa tay; nếu không khớp an toàn, module tự bỏ qua để không làm lỗi launcher.</p>
+      </details>
+      <details>
+        <summary data-i18n="q2">Nút "Buộc dừng launcher" hoạt động ra sao nếu chưa cấp Root cho app?</summary>
+        <p data-i18n="a2">Ứng dụng thử <code>su -c "am force-stop com.bbk.launcher2"</code> trước. Nếu bạn chưa cấp Root trực tiếp cho OriginGenie nhưng module đã bật trong LSPosed, ứng dụng sẽ tự chuyển sang gửi broadcast có xác thực danh tính (<code>setShareIdentityEnabled(true)</code>) để chính launcher tự khởi động lại an toàn.</p>
+      </details>
+      <details>
+        <summary data-i18n="q3">Tại sao APK cần quyền INTERNET?</summary>
+        <p data-i18n="a3">Quyền <code>android.permission.INTERNET</code> chỉ được dùng bởi thẻ Tác giả &amp; Nguồn GitHub trong màn hình cài đặt để tải avatar, số sao và kiểm tra bản phát hành mới từ GitHub REST API công khai. Hoàn toàn không gửi dữ liệu người dùng đi đâu.</p>
+      </details>
+      <details>
+        <summary data-i18n="q4">Có bị hao pin hoặc tụt FPS khi bật hiệu ứng Genie không?</summary>
+        <p data-i18n="a4">Hiệu ứng được tính toán trực tiếp trên lưới SurfaceControl của hệ thống trong vài trăm mili-giây khi mở/đóng ứng dụng và không chạy nền khi bạn đang dùng app, nên mức tiêu thụ pin hầu như bằng 0.</p>
+      </details>
+      <details>
+        <summary data-i18n="q5">Ghi công &amp; giấy phép?</summary>
+        <p data-i18n="a5">Dựa trên module gốc OriginGenie 1.8 (dành cho OriginOS 7). Phần port sang OriginOS 6 (<code>Os6Contract</code>), nút buộc dừng launcher (<code>ForceStopLauncher</code>), đa ngôn ngữ (<code>AppLocale</code>) và đồng bộ GitHub thời gian thực (<code>AuthorGitHub</code>) được phát triển và chia sẻ bởi <b>@huyzxr</b> theo giấy phép MIT.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section id="author">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker" data-i18n="auth_kicker">Tác giả &amp; Hệ sinh thái</span>
+      <h2 data-i18n="auth_title">Đồng bộ trực tiếp từ GitHub</h2>
+    </div>
+    <div class="author-grid">
+      <div class="author-card">
+        <div class="author-banner"><span data-i18n="auth_badge">Tác giả · GitHub Live</span></div>
+        <div class="author-body">
+          <div class="author-top">
+            <div class="avatar-ring">
+              <img id="ghAvatar" src="https://github.com/huyzxr.png?size=240" alt="huyzxr avatar" loading="lazy">
+            </div>
+            <a class="pill" href="https://github.com/huyzxr" target="_blank" rel="noopener">
+              <span data-i18n="auth_open">Mở GitHub</span> ↗
+            </a>
+          </div>
+          <div class="author-name" id="ghName">huyzxr</div>
+          <div class="author-login" id="ghLogin">@huyzxr</div>
+          <p class="author-bio" id="ghBio" data-i18n="auth_bio_fallback">Tối ưu hoá OriginOS, LSPosed &amp; công cụ hệ thống cho thiết bị vivo / iQOO.</p>
+          <div class="author-chips">
+            <span class="a-chip" id="ghRepos">📁 —</span>
+            <span class="a-chip" id="ghFollowers">👥 —</span>
+            <span class="a-chip" id="ghFollowing">➕ —</span>
+          </div>
+          <div class="sync-line" id="ghSync">● <span data-i18n="sync_loading">Đang đồng bộ GitHub API…</span></div>
+        </div>
+      </div>
+
+      <div class="eco-card">
+        <h3 data-i18n="eco_title">Các dự án OriginOS khác của @huyzxr</h3>
+        <a class="eco-row" href="https://github.com/huyzxr/OriginManager" target="_blank" rel="noopener">
+          <div class="eco-ic">⚡</div>
+          <div class="eco-info">
+            <b>OriginManager</b>
+            <span data-i18n="eco_om">Chỉnh xung CPU · GPU · Bus bộ nhớ cho vivo / iQOO</span>
+          </div>
+          <span class="eco-arr">›</span>
+        </a>
+        <a class="eco-row" href="https://github.com/huyzxr/vivo-iqoo-thermal-killer" target="_blank" rel="noopener">
+          <div class="eco-ic">🔥</div>
+          <div class="eco-info">
+            <b>vivo/iQOO Thermal Killer</b>
+            <span data-i18n="eco_tk">Tắt bóp xung PEM / Thermal &amp; giữ mức xung tối đa</span>
+          </div>
+          <span class="eco-arr">›</span>
+        </a>
+        <a class="eco-row" href="https://github.com/huyzxr/SmoothOrigin" target="_blank" rel="noopener">
+          <div class="eco-ic">✨</div>
+          <div class="eco-info">
+            <b>SmoothOrigin</b>
+            <span data-i18n="eco_so">Tối ưu độ mượt hoạt ảnh và phản hồi hệ thống OriginOS</span>
+          </div>
+          <span class="eco-arr">›</span>
+        </a>
+        <a class="eco-row" href="https://github.com/huyzxr/OriginGenie-OS6/releases" target="_blank" rel="noopener">
+          <div class="eco-ic">🏷️</div>
+          <div class="eco-info">
+            <b data-i18n="eco_rel">Tất cả bản phát hành OriginGenie OS6</b>
+            <span id="ghRelLine">v1.8-os6 · OriginGenie-1.8-OS6.apk</span>
+          </div>
+          <span class="eco-arr">›</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 <b>@huyzxr</b> · OriginGenie-OS6 · MIT License</div>
+    <div class="f-links">
+      <a href="https://github.com/huyzxr/OriginGenie-OS6" target="_blank" rel="noopener">Repository</a>
+      <a href="https://github.com/huyzxr/OriginGenie-OS6/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/huyzxr/OriginGenie-OS6/issues" target="_blank" rel="noopener">Issues</a>
+      <a href="https://github.com/huyzxr" target="_blank" rel="noopener">@huyzxr</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+const I18N = {
+  vi: {
+    title: "OriginGenie OS6 — Hiệu ứng mở/đóng ứng dụng dạng Genie cho OriginOS 6 & 7",
+    nav_features: "Tính năng", nav_arch: "Kiến trúc OS 6", nav_install: "Cài đặt", nav_faq: "Hỏi đáp", nav_author: "Tác giả",
+    hero_lead: "Mang hiệu ứng mở/đóng ứng dụng dạng Genie mềm mại của OriginOS 7 lên OriginOS 6 cho máy vivo / iQOO — đi kèm tự động nhận diện launcher, buộc dừng launcher 1 chạm, 4 ngôn ngữ và đồng bộ GitHub thời gian thực.",
+    cta_download: "Tải APK mới nhất", cta_source: "Xem mã nguồn",
+    stat_ver: "Phiên bản", stat_dl: "Lượt tải", stat_stars: "Sao GitHub", stat_lang: "Ngôn ngữ",
+    p_subtle: "Nhẹ nhàng", p_standard: "Tiêu chuẩn", p_snappy: "Nhanh gọn", p_dramatic: "Nổi bật",
+    playground_hint: "✨ Nhấn vào bất kỳ biểu tượng ứng dụng nào để xem thử hiệu ứng Genie",
+    feat_kicker: "Tính năng nổi bật", feat_title: "Đầy đủ sức mạnh của OriginGenie, tối ưu cho OriginOS 6",
+    feat_sub: "Giữ nguyên độ mượt vật lý nguyên bản của OriginGenie 1.8 và bổ sung các tiện ích cần thiết nhất cho người dùng vivo / iQOO.",
+    f1_t: "Tương thích OriginOS 6 & 7", f1_d: "Port chuẩn xác cho BBKLauncher2 trên OriginOS 6 (đã kiểm chứng trên 16.0.0.811) đồng thời tự nhận diện cấu trúc cho các bản OS 6 khác và giữ nguyên hỗ trợ OS 7.",
+    f2_t: "Đường cong Genie vật lý", f2_d: "Biến dạng lưới cửa sổ mượt mà theo đường cong Bézier khi mở và thu gọn ứng dụng về đúng biểu tượng đích, hỗ trợ cả thao tác ngắt quãng giữa chừng.",
+    f3_t: "4 cấu hình sẵn & tinh chỉnh sâu", f3_d: "Chọn nhanh Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật hoặc tuỳ biến riêng Tốc độ, Độ cong, Độ kéo giãn, Độ cao bật về và Bo góc với bản xem trước trực tiếp.",
+    f4_t: "Buộc dừng launcher 1 chạm", f4_d: "Nút khởi động lại màn hình chính tích hợp sẵn với cơ chế dự phòng 2 lớp (Root su → Broadcast xác thực danh tính sang launcher) rồi tự về màn hình chính.",
+    f5_t: "4 ngôn ngữ chuyển đổi tức thì", f5_d: "Tiếng Việt, English, 中文 (Giản thể & Phồn thể), Русский — đổi trực tiếp trong app bằng nút ngôn ngữ mà không cần đổi ngôn ngữ hệ thống.",
+    f6_t: "Tác giả & GitHub thời gian thực", f6_d: "Tự đồng bộ avatar, tiểu sử tác giả, số sao repo và bản phát hành mới nhất qua GitHub REST API dùng ETag, có lưu đệm ngoại tuyến và huy hiệu báo bản mới.",
+    f7_t: "Giao diện Sáng / Tối bản địa", f7_d: "Thiết kế thẻ bo tròn phong cách OriginOS, tự động chuyển đổi giữa chế độ sáng và tối theo hệ thống.",
+    f8_t: "An toàn & mã nguồn mở", f8_d: "Không quảng cáo, không theo dõi người dùng. Chỉ hook vào quá trình chuyển cảnh của System Launcher và không sửa phân vùng hệ thống.",
+    arch_kicker: "Kỹ thuật Port OriginOS 6", arch_title: "Cơ chế phân giải Launcher 3 tầng (Os6Contract)",
+    arch_sub: "BBKLauncher2 trên OriginOS 6 thay đổi sơ đồ rối mã so với OriginOS 7. OriginGenie OS6 dùng bộ phân giải thông minh 3 tầng để luôn ổn định và không làm văng launcher.",
+    t1_t: "Giữ nguyên đường dẫn gốc", t1_d: "Kiểm tra trước chữ ký nguyên bản <code>u.m.m(Object):int</code> của OriginOS 7. Nếu khớp, module chạy nguyên bản 100%.",
+    t2_t: "Ánh xạ kiểm chứng OriginOS 6", t2_d: "Nhận diện tức thì bản <code>com.bbk.launcher2</code> OriginOS 6 (kiểm chứng đủ 51/51 ký hiệu trên bản <code>16.0.0.811</code>: <code>n.n</code>, <code>n.k</code>, <code>n.j</code>, <code>n.p</code>, <code>n.l</code>, <code>n.a</code>, <code>n.d</code>, <code>f.j</code>).",
+    t3_t: "Tự dò cấu trúc cho mọi bản OS 6", t3_d: "Nếu bản cập nhật launcher khác tên lớp bị rối mã, bộ dò tự lần theo các lớp công khai <code>Transition</code>, <code>WindowTransition</code>, <code>LauncherAppTransition</code> và <code>VivoFloatingIconView</code> để ghép hook tự động.",
+    inst_kicker: "Hướng dẫn cài đặt", inst_title: "Cài đặt nhanh trong 3 bước",
+    inst_sub: "Yêu cầu máy vivo / iQOO chạy OriginOS 6 (hoặc OriginOS 7) đã cài LSPosed.",
+    s1_t: "Cài đặt APK", s1_d: "Tải file <code>OriginGenie-1.8-OS6.apk</code> từ GitHub Releases và cài như app Android bình thường.",
+    s2_t: "Kích hoạt trong LSPosed", s2_d: "Mở <b>LSPosed → Mô-đun → OriginGenie</b>, bật công tắc và tích chọn phạm vi <b>System Launcher</b> (<code>com.bbk.launcher2</code>).",
+    s3_t: "Buộc dừng Launcher & trải nghiệm", s3_d: "Mở <b>OriginGenie</b>, chỉnh preset yêu thích và nhấn nút <b>Buộc dừng launcher</b> ngay trong ứng dụng để áp dụng tức thì.",
+    inst_tested: "<b>Đã kiểm chứng thực tế:</b> iQOO Z9 Turbo · OriginOS 6 · Android 16 (SDK 36) · <code>com.bbk.launcher2 16.0.0.811</code> · LSPosed.",
+    faq_kicker: "Câu hỏi thường gặp", faq_title: "Giải đáp nhanh",
+    q1: "Bản OriginOS 6 của tôi có phiên bản BBKLauncher2 khác 16.0.0.811 thì có chạy không?",
+    a1: "Có. Ngoài ánh xạ nhanh cho 16.0.0.811, OriginGenie OS6 tích hợp bộ dò cấu trúc tự động (Tier 3) lần theo các lớp chuyển cảnh không bị rối mã của launcher. Nếu cấu trúc tương thích, module tự khớp mà không cần sửa tay; nếu không khớp an toàn, module tự bỏ qua để không gây lỗi launcher.",
+    q2: "Nút \"Buộc dừng launcher\" hoạt động ra sao nếu chưa cấp Root cho app?",
+    a2: "Ứng dụng thử <code>su -c \"am force-stop com.bbk.launcher2\"</code> trước. Nếu chưa cấp Root cho app nhưng module đã bật trong LSPosed, ứng dụng tự gửi broadcast xác thực danh tính (<code>setShareIdentityEnabled(true)</code>) để chính launcher tự khởi động lại an toàn.",
+    q3: "Tại sao APK cần quyền INTERNET?",
+    a3: "Quyền <code>android.permission.INTERNET</code> chỉ dùng cho thẻ Tác giả & Nguồn GitHub trong phần cài đặt để tải avatar, số sao và kiểm tra bản phát hành mới từ GitHub API công khai. Hoàn toàn không thu thập dữ liệu.",
+    q4: "Có bị hao pin hoặc tụt FPS khi bật hiệu ứng Genie không?",
+    a4: "Hiệu ứng chỉ chạy trên lưới SurfaceControl trong vài trăm mili-giây khi mở/đóng ứng dụng và không chạy nền khi bạn đang dùng app, nên hầu như không ảnh hưởng pin.",
+    q5: "Ghi công & giấy phép?",
+    a5: "Dựa trên module gốc OriginGenie 1.8 (dành cho OriginOS 7). Phần port sang OriginOS 6 (<code>Os6Contract</code>), buộc dừng launcher (<code>ForceStopLauncher</code>), đa ngôn ngữ (<code>AppLocale</code>) và đồng bộ GitHub thời gian thực (<code>AuthorGitHub</code>) được thực hiện bởi <b>@huyzxr</b> theo giấy phép MIT.",
+    auth_kicker: "Tác giả & Hệ sinh thái", auth_title: "Đồng bộ trực tiếp từ GitHub",
+    auth_badge: "Tác giả · GitHub Live", auth_open: "Mở GitHub",
+    auth_bio_fallback: "Tối ưu hoá OriginOS, LSPosed & công cụ hệ thống cho thiết bị vivo / iQOO.",
+    sync_loading: "Đang đồng bộ GitHub API…",
+    repos_fmt: n => `📁 ${n} repo`, followers_fmt: n => `👥 ${n} người theo dõi`, following_fmt: n => `➕ ${n} đang theo dõi`,
+    sync_done: t => `● Đồng bộ trực tiếp từ GitHub API lúc ${t}`,
+    eco_title: "Các dự án OriginOS khác của @huyzxr",
+    eco_om: "Chỉnh xung CPU · GPU · Bus bộ nhớ cho vivo / iQOO",
+    eco_tk: "Tắt bóp xung PEM / Thermal & giữ mức xung tối đa",
+    eco_so: "Tối ưu độ mượt hoạt ảnh và phản hồi hệ thống OriginOS",
+    eco_rel: "Tất cả bản phát hành OriginGenie OS6"
+  },
+  en: {
+    title: "OriginGenie OS6 — Genie App Open/Close Animation for OriginOS 6 & 7",
+    nav_features: "Features", nav_arch: "OS 6 Port", nav_install: "Install", nav_faq: "FAQ", nav_author: "Author",
+    hero_lead: "Brings OriginOS 7's signature fluid Genie app open & close animation to OriginOS 6 on vivo / iQOO devices — with universal launcher auto-discovery, 1-tap Force Stop Launcher, 4 languages, and live GitHub sync.",
+    cta_download: "Download Latest APK", cta_source: "View Source",
+    stat_ver: "Version", stat_dl: "Downloads", stat_stars: "GitHub Stars", stat_lang: "Languages",
+    p_subtle: "Subtle", p_standard: "Standard", p_snappy: "Snappy", p_dramatic: "Dramatic",
+    playground_hint: "✨ Tap any app icon to preview the Genie warp live",
+    feat_kicker: "Highlights", feat_title: "Full OriginGenie power, engineered for OriginOS 6",
+    feat_sub: "Preserves OriginGenie 1.8's physical spring smoothness while adding practical tools tailored for vivo / iQOO users.",
+    f1_t: "OriginOS 6 & 7 Compatible", f1_d: "Accurately ported for OriginOS 6 BBKLauncher2 (verified on 16.0.0.811) with automatic structural discovery for other OS 6 builds, keeping OriginOS 7 intact.",
+    f2_t: "Fluid Genie Mesh Warp", f2_d: "Smooth cubic-Bézier window deformation into and out of the target icon with full mid-flight interruption & reversal support.",
+    f3_t: "4 Presets & Deep Tuning", f3_d: "Switch between Subtle, Standard, Snappy, and Dramatic — or tune open/close Speed, Bend, Stretch, Lift, and Corners with live preview.",
+    f4_t: "1-Tap Force Stop Launcher", f4_d: "Built-in launcher restart button with 2-tier fallback (Root su → identity-verified broadcast to hooked launcher) and automatic return to Home.",
+    f5_t: "4 Instant Languages", f5_d: "Vietnamese, English, Chinese (Simplified & Traditional), and Russian — switch immediately in-app without changing system language.",
+    f6_t: "Live Author & GitHub Sync", f6_d: "Real-time GitHub profile, avatar, repo stars, and latest release checker using ETag conditional requests, offline caching, and NEW update badge.",
+    f7_t: "Native Light & Dark UI", f7_d: "Clean OriginOS rounded-card layout that adapts seamlessly to your system theme.",
+    f8_t: "Safe & Open Source", f8_d: "No ads, no telemetry. Hooks only launcher transition animations without touching system partitions.",
+    arch_kicker: "OriginOS 6 Architecture", arch_title: "3-Tier Launcher Contract Resolver (Os6Contract)",
+    arch_sub: "OriginOS 6 BBKLauncher2 uses a different obfuscation map from OriginOS 7. OriginGenie OS6 resolves hooks cleanly in 3 tiers with crash-safe fallback.",
+    t1_t: "Original OS 7 Fast Path", t1_d: "Checks the original OriginOS 7 signature <code>u.m.m(Object):int</code> first. When matched, the upstream behavior runs untouched.",
+    t2_t: "Verified OS 6 Fast Path", t2_d: "Instant resolution on OriginOS 6 <code>com.bbk.launcher2</code> (51/51 symbols verified on <code>16.0.0.811</code>: <code>n.n</code>, <code>n.k</code>, <code>n.j</code>, <code>n.p</code>, <code>n.l</code>, <code>n.a</code>, <code>n.d</code>, <code>f.j</code>).",
+    t3_t: "Universal Structural Auto-Discovery", t3_d: "If another OS 6 build reshuffles obfuscated class names, reflection anchors on unobfuscated <code>Transition</code>, <code>WindowTransition</code>, <code>LauncherAppTransition</code>, and <code>VivoFloatingIconView</code> to resolve everything dynamically.",
+    inst_kicker: "Installation", inst_title: "Up and running in 3 steps",
+    inst_sub: "Requires a vivo / iQOO phone on OriginOS 6 (or OriginOS 7) with LSPosed installed.",
+    s1_t: "Install APK", s1_d: "Download <code>OriginGenie-1.8-OS6.apk</code> from GitHub Releases and install it normally.",
+    s2_t: "Enable in LSPosed", s2_d: "Open <b>LSPosed → Modules → OriginGenie</b>, enable the module, and select <b>System Launcher</b> (<code>com.bbk.launcher2</code>) in scope.",
+    s3_t: "Force Stop Launcher & Enjoy", s3_d: "Open <b>OriginGenie</b>, pick your favorite preset, and tap <b>Force stop launcher</b> inside the app to apply immediately.",
+    inst_tested: "<b>Tested on:</b> iQOO Z9 Turbo · OriginOS 6 · Android 16 (SDK 36) · <code>com.bbk.launcher2 16.0.0.811</code> · LSPosed.",
+    faq_kicker: "FAQ", faq_title: "Common Questions",
+    q1: "Will it work if my OriginOS 6 launcher version differs from 16.0.0.811?",
+    a1: "Yes. Beyond the verified fast path for 16.0.0.811, Tier 3 structural auto-discovery resolves obfuscated symbols from unobfuscated transition classes. If a future build changes incompatibly, it safely skips hooking so your launcher never crashes.",
+    q2: "How does \"Force stop launcher\" work without direct root permission?",
+    a2: "It tries <code>su -c \"am force-stop com.bbk.launcher2\"</code> first. If root isn't granted to the app while the module is active in LSPosed, it sends an identity-verified ordered broadcast (<code>setShareIdentityEnabled(true)</code>) so the launcher cleanly restarts itself.",
+    q3: "Why does the APK declare the INTERNET permission?",
+    a3: "<code>android.permission.INTERNET</code> is used strictly by the in-app Author & GitHub Source cards to load the live avatar, repo stats, and latest release info from GitHub's public REST API. Zero analytics or tracking.",
+    q4: "Does the Genie animation drain battery?",
+    a4: "The warp only renders during the brief open/close transition on SurfaceControl and runs zero background work while using apps, so battery impact is negligible.",
+    q5: "Credits & License?",
+    a5: "Based on upstream OriginGenie 1.8 (for OriginOS 7). The OriginOS 6 port (<code>Os6Contract</code>), launcher force-stop (<code>ForceStopLauncher</code>), multi-language UI (<code>AppLocale</code>), and live GitHub sync (<code>AuthorGitHub</code>) are built by <b>@huyzxr</b> under the MIT License.",
+    auth_kicker: "Author & Ecosystem", auth_title: "Live from GitHub",
+    auth_badge: "Author · GitHub Live", auth_open: "View GitHub",
+    auth_bio_fallback: "OriginOS tuning, LSPosed modules & Android system tools for vivo / iQOO devices.",
+    sync_loading: "Syncing with GitHub API…",
+    repos_fmt: n => `📁 ${n} repos`, followers_fmt: n => `👥 ${n} followers`, following_fmt: n => `➕ ${n} following`,
+    sync_done: t => `● Live synced from GitHub API at ${t}`,
+    eco_title: "More OriginOS projects by @huyzxr",
+    eco_om: "Simple CPU · GPU · Memory Bus tuner for vivo / iQOO",
+    eco_tk: "Disable vivo PEM / Thermal throttling & hold peak clocks",
+    eco_so: "OriginOS animation fluidity & system responsiveness tweaks",
+    eco_rel: "All OriginGenie OS6 Releases"
+  },
+  zh: {
+    title: "OriginGenie OS6 — 适用于 OriginOS 6 与 7 的神奇效果应用动画",
+    nav_features: "功能特性", nav_arch: "OS 6 适配", nav_install: "安装指南", nav_faq: "常见问题", nav_author: "作者",
+    hero_lead: "将 OriginOS 7 标志性的丝滑神奇效果（Genie）应用打开/关闭动画完整移植到 vivo / iQOO OriginOS 6 — 内置桌面结构自动识别、一键强行停止桌面、4 种语言与 GitHub 实时同步。",
+    cta_download: "下载最新 APK", cta_source: "查看源码",
+    stat_ver: "最新版本", stat_dl: "总下载量", stat_stars: "GitHub 星标", stat_lang: "支持语言",
+    p_subtle: "轻柔", p_standard: "标准", p_snappy: "轻快", p_dramatic: "夸张",
+    playground_hint: "✨ 点击任意应用图标，实时体验神奇效果变形动画",
+    feat_kicker: "核心亮点", feat_title: "原汁原味的神奇效果，为 OriginOS 6 深度适配",
+    feat_sub: "完整保留 OriginGenie 1.8 的物理弹簧顺滑手感，并新增多项 vivo / iQOO 实用功能。",
+    f1_t: "兼容 OriginOS 6 与 7", f1_d: "精准适配 OriginOS 6 系统桌面 BBKLauncher2（已在 16.0.0.811 完整验证），支持其他 OS 6 版本结构自动探测，同时保留 OriginOS 7 兼容。",
+    f2_t: "物理贝塞尔曲面变形", f2_d: "打开与关闭应用时窗口沿三次贝塞尔曲线流畅收缩至目标图标，完整支持动画中途打断与反向回弹。",
+    f3_t: "4 套预设与精细微调", f3_d: "一键切换轻柔 / 标准 / 轻快 / 夸张，也可分别调整打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度和圆角大小。",
+    f4_t: "一键强行停止桌面", f4_d: "内置重启系统桌面按钮，采用双层回退机制（Root su → 身份校验广播通知已 Hook 桌面重启）并自动返回主屏幕。",
+    f5_t: "4 种语言即时切换", f5_d: "支持越南语、英语、简体/繁体中文与俄语，直接在应用内秒切换，无需修改系统语言。",
+    f6_t: "作者信息与 GitHub 实时同步", f6_d: "通过 GitHub REST API 实时同步头像、作者资料、仓库星标与最新版本，使用 ETag 节省流量并支持离线缓存与新版角标提醒。",
+    f7_t: "原生浅色 / 深色主题", f7_d: "OriginOS 风格圆角卡片界面，随系统深色模式自动切换。",
+    f8_t: "安全纯净且开源", f8_d: "无广告、无数据追踪，仅在系统桌面转场时生效，不修改任何系统分区。",
+    arch_kicker: "OriginOS 6 移植架构", arch_title: "三层桌面契约解析器（Os6Contract）",
+    arch_sub: "OriginOS 6 的 BBKLauncher2 混淆映射与 OriginOS 7 不同。OriginGenie OS6 通过三层智能解析确保稳定运行、绝不导致桌面崩溃。",
+    t1_t: "OriginOS 7 原生路径", t1_d: "优先检测 OriginOS 7 原始签名 <code>u.m.m(Object):int</code>，命中后 100% 保持上游原生逻辑。",
+    t2_t: "OriginOS 6 验证快速路径", t2_d: "快速匹配 OriginOS 6 <code>com.bbk.launcher2</code>（已在 <code>16.0.0.811</code> 验证全部 51/51 符号：<code>n.n</code>、<code>n.k</code>、<code>n.j</code>、<code>n.p</code>、<code>n.l</code>、<code>n.a</code>、<code>n.d</code>、<code>f.j</code>）。",
+    t3_t: "通用结构自动探测", t3_d: "遇到其他混淆版本的 OS 6 桌面时，自动从 <code>Transition</code>、<code>WindowTransition</code>、<code>LauncherAppTransition</code> 与 <code>VivoFloatingIconView</code> 等未混淆类出发动态定位。",
+    inst_kicker: "安装指南", inst_title: "3 步快速启用",
+    inst_sub: "需要运行 OriginOS 6（或 OriginOS 7）并已安装 LSPosed 的 vivo / iQOO 手机。",
+    s1_t: "安装 APK", s1_d: "从 GitHub Releases 下载 <code>OriginGenie-1.8-OS6.apk</code> 并像普通应用一样安装。",
+    s2_t: "在 LSPosed 中启用", s2_d: "打开 <b>LSPosed → 模块 → OriginGenie</b>，启用模块并勾选作用域 <b>系统桌面</b>（<code>com.bbk.launcher2</code>）。",
+    s3_t: "强行停止桌面并体验", s3_d: "打开 <b>OriginGenie</b>，选择喜欢的预设，点击应用内的 <b>强行停止桌面</b> 即可立即生效。",
+    inst_tested: "<b>实机验证：</b>iQOO Z9 Turbo · OriginOS 6 · Android 16 (SDK 36) · <code>com.bbk.launcher2 16.0.0.811</code> · LSPosed。",
+    faq_kicker: "常见问题", faq_title: "快速解答",
+    q1: "我的 OriginOS 6 桌面版本不是 16.0.0.811 能用吗？",
+    a1: "可以。除 16.0.0.811 的验证快速路径外，内置的第 3 层结构自动探测会根据未混淆的动画基类动态匹配混淆符号；若遇到不兼容版本会自动安全跳过，不会导致桌面闪退。",
+    q2: "没有给应用授 Root 权限时，“强行停止桌面”能用吗？",
+    a2: "应用会先尝试 <code>su -c \"am force-stop com.bbk.launcher2\"</code>；若未授予 Root 且模块已在 LSPosed 中激活，则自动发送带发送方身份校验（<code>setShareIdentityEnabled(true)</code>）的有序广播，由桌面自身安全重启。",
+    q3: "为什么 APK 需要网络权限（INTERNET）？",
+    a3: "<code>android.permission.INTERNET</code> 仅用于设置页的作者与 GitHub 源码卡片，从 GitHub 公共 API 拉取头像、仓库数据与最新版本信息，不收集任何个人数据。",
+    q4: "开启神奇效果动画会增加耗电吗？",
+    a4: "动画仅在打开/关闭应用的几百毫秒内通过 SurfaceControl 渲染，日常使用应用时无后台常驻，耗电几乎为零。",
+    q5: "致谢与开源协议？",
+    a5: "基于原版 OriginGenie 1.8（OriginOS 7）。OriginOS 6 移植（<code>Os6Contract</code>）、强行停止桌面（<code>ForceStopLauncher</code>）、多语言切换（<code>AppLocale</code>）及 GitHub 实时同步（<code>AuthorGitHub</code>）由 <b>@huyzxr</b> 开发并以 MIT 协议开源。",
+    auth_kicker: "作者与生态", auth_title: "来自 GitHub 的实时同步",
+    auth_badge: "作者 · GitHub 实时", auth_open: "访问 GitHub",
+    auth_bio_fallback: "专注于 vivo / iQOO OriginOS 优化、LSPosed 模块与系统工具开发。",
+    sync_loading: "正在同步 GitHub API…",
+    repos_fmt: n => `📁 ${n} 个仓库`, followers_fmt: n => `👥 ${n} 关注者`, following_fmt: n => `➕ ${n} 正在关注`,
+    sync_done: t => `● 已于 ${t} 从 GitHub API 实时同步`,
+    eco_title: "@huyzxr 的其他 OriginOS 项目",
+    eco_om: "vivo / iQOO 极简 CPU · GPU · 内存总线调频工具",
+    eco_tk: "解除 vivo PEM / 温控降频，稳定释放峰值性能",
+    eco_so: "OriginOS 动画流畅度与系统响应优化模块",
+    eco_rel: "查看 OriginGenie OS6 全部发布版本"
+  },
+  ru: {
+    title: "OriginGenie OS6 — Анимация Genie для OriginOS 6 и 7",
+    nav_features: "Функции", nav_arch: "Порт OS 6", nav_install: "Установка", nav_faq: "FAQ", nav_author: "Автор",
+    hero_lead: "Переносит фирменную плавную анимацию открытия и закрытия приложений Genie из OriginOS 7 на OriginOS 6 для устройств vivo / iQOO — с автоопределением лаунчера, остановкой лаунчера в 1 касание, 4 языками и синхронизацией с GitHub.",
+    cta_download: "Скачать последний APK", cta_source: "Исходный код",
+    stat_ver: "Версия", stat_dl: "Загрузки", stat_stars: "Звёзды GitHub", stat_lang: "Языки",
+    p_subtle: "Мягкий", p_standard: "Стандарт", p_snappy: "Быстрый", p_dramatic: "Эффектный",
+    playground_hint: "✨ Нажмите на любую иконку, чтобы посмотреть анимацию Genie вживую",
+    feat_kicker: "Возможности", feat_title: "Вся мощь OriginGenie, адаптированная для OriginOS 6",
+    feat_sub: "Сохраняет оригинальную физику пружин OriginGenie 1.8 и добавляет удобные инструменты для пользователей vivo / iQOO.",
+    f1_t: "Поддержка OriginOS 6 и 7", f1_d: "Точный порт для BBKLauncher2 в OriginOS 6 (проверено на 16.0.0.811) с автоматическим поиском структуры для других сборок OS 6 и сохранением поддержки OS 7.",
+    f2_t: "Плавная кривая Genie", f2_d: "Искажение сетки окна по кубической кривой Безье при открытии и сворачивании прямо в целевую иконку, включая прерывание на лету.",
+    f3_t: "4 пресета и тонкая настройка", f3_d: "Выбирайте Мягкий / Стандарт / Быстрый / Эффектный или настраивайте скорость, изгиб, растяжение, высоту подскока и скругление углов с предпросмотром.",
+    f4_t: "Остановка лаунчера в 1 касание", f4_d: "Встроенная кнопка перезапуска лаунчера с 2-уровневым резервом (Root su → защищённый broadcast с проверкой личности в лаунчер) и возвратом на главный экран.",
+    f5_t: "4 языка без смены системы", f5_d: "Вьетнамский, английский, китайский (упр. и трад.) и русский — мгновенное переключение прямо в приложении.",
+    f6_t: "Автор и GitHub в реальном времени", f6_d: "Живой аватар, профиль автора, звёзды репозитория и проверка новых релизов через GitHub REST API с ETag, офлайн-кешем и значком NEW.",
+    f7_t: "Светлая и тёмная темы", f7_d: "Нативный дизайн карточек в стиле OriginOS, автоматически подстраивающийся под тему системы.",
+    f8_t: "Безопасно и открыто", f8_d: "Без рекламы и трекеров. Перехватывает только переходы системного лаунчера и не трогает системные разделы.",
+    arch_kicker: "Архитектура порта OS 6", arch_title: "3-уровневый резолвер лаунчера (Os6Contract)",
+    arch_sub: "В OriginOS 6 у BBKLauncher2 другая карта обфускации по сравнению с OriginOS 7. OriginGenie OS6 использует 3-уровневый резолвер с защитой от вылетов.",
+    t1_t: "Уровень 1 · OriginOS 7", t1_d: "Сначала проверяет оригинальную сигнатуру OriginOS 7 <code>u.m.m(Object):int</code> — при совпадении работает без изменений.",
+    t2_t: "Уровень 2 · Быстрый путь OS 6", t2_d: "Мгновенное сопоставление для OriginOS 6 <code>com.bbk.launcher2</code> (проверены все 51/51 символов на сборке <code>16.0.0.811</code>: <code>n.n</code>, <code>n.k</code>, <code>n.j</code>, <code>n.p</code>, <code>n.l</code>, <code>n.a</code>, <code>n.d</code>, <code>f.j</code>).",
+    t3_t: "Уровень 3 · Структурный автопоиск", t3_d: "Если в другой сборке OS 6 имена классов изменились, резолвер находит их динамически через необфусцированные <code>Transition</code>, <code>WindowTransition</code>, <code>LauncherAppTransition</code> и <code>VivoFloatingIconView</code>.",
+    inst_kicker: "Установка", inst_title: "Настройка за 3 шага",
+    inst_sub: "Требуется смартфон vivo / iQOO на OriginOS 6 (или OriginOS 7) с установленным LSPosed.",
+    s1_t: "Установите APK", s1_d: "Скачайте <code>OriginGenie-1.8-OS6.apk</code> из GitHub Releases и установите как обычное приложение.",
+    s2_t: "Включите в LSPosed", s2_d: "Откройте <b>LSPosed → Модули → OriginGenie</b>, активируйте модуль и отметьте <b>Системный рабочий стол</b> (<code>com.bbk.launcher2</code>).",
+    s3_t: "Перезапустите лаунчер", s3_d: "Откройте <b>OriginGenie</b>, выберите пресет и нажмите <b>Остановить лаунчер</b> прямо в приложении для мгновенного применения.",
+    inst_tested: "<b>Проверено на:</b> iQOO Z9 Turbo · OriginOS 6 · Android 16 (SDK 36) · <code>com.bbk.launcher2 16.0.0.811</code> · LSPosed.",
+    faq_kicker: "Частые вопросы", faq_title: "Ответы на вопросы",
+    q1: "Будет ли работать на другой версии BBKLauncher2 в OriginOS 6 (не 16.0.0.811)?",
+    a1: "Да. Помимо быстрого пути для 16.0.0.811, встроенный 3-й уровень автоматически находит классы по структуре переходов. Если сборка несовместима, модуль безопасно пропустит перехват без сбоя лаунчера.",
+    q2: "Как работает «Остановить лаунчер» без прямого Root-доступа?",
+    a2: "Сначала пробуется <code>su -c \"am force-stop com.bbk.launcher2\"</code>. Если Root не выдан, но модуль активен в LSPosed, отправляется broadcast с подтверждением отправителя (<code>setShareIdentityEnabled(true)</code>), и лаунчер безопасно перезапускается сам.",
+    q3: "Зачем приложению разрешение INTERNET?",
+    a3: "Разрешение <code>android.permission.INTERNET</code> нужно только карточкам «Автор» и «Исходный код GitHub» для загрузки аватара, статистики репозитория и проверки новых релизов через публичный GitHub API.",
+    q4: "Влияет ли анимация Genie на расход батареи?",
+    a4: "Эффект отрисовывается только во время короткого перехода открытия/закрытия приложения и не работает в фоне, поэтому расход батареи практически нулевой.",
+    q5: "Благодарности и лицензия?",
+    a5: "Основано на оригинальном OriginGenie 1.8 (OriginOS 7). Порт на OriginOS 6 (<code>Os6Contract</code>), остановка лаунчера (<code>ForceStopLauncher</code>), локализация (<code>AppLocale</code>) и живая синхронизация GitHub (<code>AuthorGitHub</code>) созданы <b>@huyzxr</b> под лицензией MIT.",
+    auth_kicker: "Автор и экосистема", auth_title: "В реальном времени с GitHub",
+    auth_badge: "Автор · GitHub Live", auth_open: "Открыть GitHub",
+    auth_bio_fallback: "Оптимизация OriginOS, модули LSPosed и системные утилиты для vivo / iQOO.",
+    sync_loading: "Синхронизация с GitHub API…",
+    repos_fmt: n => `📁 ${n} репо`, followers_fmt: n => `👥 ${n} подписч.`, following_fmt: n => `➕ ${n} подписок`,
+    sync_done: t => `● Синхронизировано с GitHub API в ${t}`,
+    eco_title: "Другие проекты @huyzxr для OriginOS",
+    eco_om: "Тюнер частот CPU · GPU · шины памяти для vivo / iQOO",
+    eco_tk: "Отключение троттлинга PEM / Thermal и удержание частот",
+    eco_so: "Улучшение плавности анимаций и отклика OriginOS",
+    eco_rel: "Все релизы OriginGenie OS6"
+  }
+};
+
+// ---- Language & Theme ----
+let curLang = "vi";
+let ghCache = { user: null, repo: null, release: null, syncedAt: null };
+
+function detectLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (q && I18N[q]) return q;
+  const saved = localStorage.getItem("og_lang");
+  if (saved && I18N[saved]) return saved;
+  const nav = (navigator.language || "vi").toLowerCase();
+  if (nav.startsWith("vi")) return "vi";
+  if (nav.startsWith("zh")) return "zh";
+  if (nav.startsWith("ru")) return "ru";
+  return "en";
+}
+
+function applyLang(lang) {
+  curLang = I18N[lang] ? lang : "en";
+  localStorage.setItem("og_lang", curLang);
+  document.documentElement.lang = curLang;
+  const dict = I18N[curLang];
+  document.title = dict.title;
+  document.getElementById("langLabel").textContent = curLang.toUpperCase();
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const key = el.getAttribute("data-i18n");
+    if (dict[key] !== undefined) el.innerHTML = dict[key];
+  });
+  document.querySelectorAll(".lang-opt").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.lang === curLang);
+  });
+  renderGitHub();
+}
+
+const langWrap = document.getElementById("langWrap");
+document.getElementById("langBtn").addEventListener("click", e => {
+  e.stopPropagation();
+  const open = langWrap.classList.toggle("open");
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+});
+document.querySelectorAll(".lang-opt").forEach(btn => {
+  btn.addEventListener("click", () => {
+    applyLang(btn.dataset.lang);
+    langWrap.classList.remove("open");
+  });
+});
+document.addEventListener("click", () => langWrap.classList.remove("open"));
+
+function applyTheme(t) {
+  if (t) document.documentElement.setAttribute("data-theme", t);
+  const dark = document.documentElement.getAttribute("data-theme") === "dark" ||
+    (!document.documentElement.getAttribute("data-theme") && matchMedia("(prefers-color-scheme:dark)").matches);
+  document.getElementById("themeIcon").innerHTML = dark
+    ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+    : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+}
+applyTheme(localStorage.getItem("og_theme"));
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const dark = document.documentElement.getAttribute("data-theme") === "dark" ||
+    (!document.documentElement.getAttribute("data-theme") && matchMedia("(prefers-color-scheme:dark)").matches);
+  const next = dark ? "light" : "dark";
+  localStorage.setItem("og_theme", next);
+  applyTheme(next);
+});
+
+// ---- Live GitHub API Sync ----
+const OWNER = "huyzxr";
+const REPO = "OriginGenie-OS6";
+
+async function fetchLiveGitHub() {
+  try {
+    const [uRes, rRes, relRes] = await Promise.all([
+      fetch(`https://api.github.com/users/${OWNER}`, { headers: { Accept: "application/vnd.github+json" } }),
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}`, { headers: { Accept: "application/vnd.github+json" } }),
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases`, { headers: { Accept: "application/vnd.github+json" } })
+    ]);
+    if (uRes.ok) ghCache.user = await uRes.json();
+    if (rRes.ok) ghCache.repo = await rRes.json();
+    if (relRes.ok) {
+      const list = await relRes.json();
+      if (Array.isArray(list) && list.length > 0) {
+        ghCache.release = list[0];
+        ghCache.totalDownloads = list.reduce((sum, rel) =>
+          sum + (rel.assets || []).reduce((a, asset) => a + (asset.download_count || 0), 0), 0);
+      }
+    }
+    ghCache.syncedAt = new Date();
+    renderGitHub();
+  } catch (err) {
+    renderGitHub();
+  }
+}
+
+function renderGitHub() {
+  const dict = I18N[curLang];
+  const { user, repo, release, totalDownloads, syncedAt } = ghCache;
+  if (user && user.login) {
+    document.getElementById("ghName").textContent = user.name || user.login;
+    document.getElementById("ghLogin").textContent = "@" + user.login;
+    if (user.avatar_url) document.getElementById("ghAvatar").src = user.avatar_url + "&s=240";
+    if (user.bio) document.getElementById("ghBio").textContent = user.bio;
+    document.getElementById("ghRepos").textContent = dict.repos_fmt(user.public_repos ?? 0);
+    document.getElementById("ghFollowers").textContent = dict.followers_fmt(user.followers ?? 0);
+    document.getElementById("ghFollowing").textContent = dict.following_fmt(user.following ?? 0);
+  }
+  if (repo && repo.full_name) {
+    document.getElementById("statStars").textContent = String(repo.stargazers_count ?? 0);
+  }
+  if (release && release.tag_name) {
+    const tag = release.tag_name;
+    document.getElementById("statVer").textContent = tag;
+    document.getElementById("heroChip").textContent = `LSPosed · OriginOS 6 & 7 · ${tag}`;
+    const apk = (release.assets || []).find(a => a.name && a.name.endsWith(".apk"));
+    if (apk) {
+      document.getElementById("dlBtn").href = apk.browser_download_url;
+      const mb = (apk.size / (1024 * 1024)).toFixed(1);
+      document.getElementById("dlMeta").textContent = `${tag} · ${mb} MB`;
+      document.getElementById("ghRelLine").textContent = `${tag} · ${apk.name} (${mb} MB)`;
+    } else {
+      document.getElementById("dlMeta").textContent = tag;
+      document.getElementById("ghRelLine").textContent = tag;
+    }
+    document.getElementById("statDl").textContent = String(totalDownloads ?? 0);
+  }
+  if (syncedAt) {
+    const hh = String(syncedAt.getHours()).padStart(2, "0");
+    const mm = String(syncedAt.getMinutes()).padStart(2, "0");
+    document.getElementById("ghSync").textContent = dict.sync_done(`${hh}:${mm}`);
+  }
+}
+
+// ---- Interactive HTML5 Canvas Genie Animation Playground ----
+const PRESETS = {
+  subtle:   { speed: 0.90, bend: 0.65, stretch: 0.72, lift: 0.40 },
+  standard: { speed: 1.00, bend: 1.00, stretch: 1.00, lift: 1.00 },
+  snappy:   { speed: 1.38, bend: 0.92, stretch: 0.88, lift: 0.85 },
+  dramatic: { speed: 0.78, bend: 1.48, stretch: 1.36, lift: 1.25 }
+};
+
+const APPS = [
+  { name: "Gallery",  c1: "#FF6B8B", c2: "#FF8E53", emoji: "🖼️" },
+  { name: "Camera",   c1: "#38BDF8", c2: "#2563EB", emoji: "📷" },
+  { name: "Music",    c1: "#F43F5E", c2: "#BE123C", emoji: "🎵" },
+  { name: "Notes",    c1: "#FBBF24", c2: "#EA580C", emoji: "📝" },
+  { name: "Weather",  c1: "#60A5FA", c2: "#4F46E5", emoji: "⛅" },
+  { name: "Clock",    c1: "#34D399", c2: "#059669", emoji: "⏰" },
+  { name: "Genie",    c1: "#2D6BFF", c2: "#B43CF0", emoji: "🪄" },
+  { name: "Store",    c1: "#A78BFA", c2: "#7C3AED", emoji: "🛍️" },
+  { name: "Phone",    c1: "#4ADE80", c2: "#16A34A", emoji: "📞" },
+  { name: "Messages", c1: "#38BDF8", c2: "#0284C7", emoji: "💬" },
+  { name: "Browser",  c1: "#818CF8", c2: "#4F46E5", emoji: "🌐" },
+  { name: "Settings", c1: "#94A3B8", c2: "#475569", emoji: "⚙️" }
+];
+
+let activePreset = "standard";
+let selectedApp = 6; // Genie icon
+let animState = { phase: "idle", t: 0, dir: 1, startTime: 0, autoTimer: null };
+
+const canvas = document.getElementById("genieCanvas");
+const ctx = canvas.getContext("2d");
+let CW = 270, CH = 516;
+let iconRects = [];
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  CW = rect.width;
+  CH = rect.height;
+  canvas.width = Math.round(CW * dpr);
+  canvas.height = Math.round(CH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  computeIcons();
+  drawFrame(animState.t);
+}
+
+function computeIcons() {
+  iconRects = [];
+  const cols = 4;
+  const padX = CW * 0.085;
+  const gapX = (CW - padX * 2) / cols;
+  const size = Math.min(gapX * 0.72, 46);
+  const startY = CH * 0.34;
+  const rowGap = size + 30;
+  for (let i = 0; i < 8; i++) {
+    const r = Math.floor(i / cols), c = i % cols;
+    const x = padX + c * gapX + (gapX - size) / 2;
+    const y = startY + r * rowGap;
+    iconRects.push({ x, y, w: size, h: size, idx: i });
+  }
+  // Dock row (4 icons at bottom)
+  const dockY = CH - size - 30;
+  for (let i = 0; i < 4; i++) {
+    const x = padX + i * gapX + (gapX - size) / 2;
+    iconRects.push({ x, y: dockY, w: size, h: size, idx: 8 + i });
+  }
+}
+
+function roundRectPath(x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function easeOutQuint(x) { return 1 - Math.pow(1 - x, 4.2); }
+function easeInOutCubic(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function drawWallpaper() {
+  const g = ctx.createLinearGradient(0, 0, CW, CH);
+  g.addColorStop(0, "#101638");
+  g.addColorStop(0.5, "#1E194D");
+  g.addColorStop(1, "#2A1544");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, CW, CH);
+
+  // Soft OriginOS wallpaper orbs
+  const o1 = ctx.createRadialGradient(CW * 0.25, CH * 0.2, 8, CW * 0.25, CH * 0.2, CW * 0.68);
+  o1.addColorStop(0, "rgba(69,130,255,0.45)");
+  o1.addColorStop(1, "rgba(69,130,255,0)");
+  ctx.fillStyle = o1;
+  ctx.fillRect(0, 0, CW, CH);
+
+  const o2 = ctx.createRadialGradient(CW * 0.8, CH * 0.72, 6, CW * 0.8, CH * 0.72, CW * 0.62);
+  o2.addColorStop(0, "rgba(180,60,240,0.42)");
+  o2.addColorStop(1, "rgba(180,60,240,0)");
+  ctx.fillStyle = o2;
+  ctx.fillRect(0, 0, CW, CH);
+
+  // Status bar + Clock widget
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.font = "700 11px -apple-system,sans-serif";
+  ctx.fillText("16:20", 20, 24);
+  ctx.beginPath();
+  ctx.arc(CW / 2, 19, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0,0,0,0.65)";
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.font = "800 40px -apple-system,sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("16:20", CW / 2, CH * 0.175);
+  ctx.font = "600 11.5px -apple-system,sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.65)";
+  ctx.fillText("OriginOS 6 · OriginGenie", CW / 2, CH * 0.22);
+  ctx.textAlign = "start";
+
+  // Dock glass pill
+  const dockH = iconRects[8] ? iconRects[8].h + 18 : 64;
+  const dockY = CH - dockH - 18;
+  roundRectPath(12, dockY, CW - 24, dockH, 24);
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.16)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // App icons
+  for (const rc of iconRects) {
+    const app = APPS[rc.idx];
+    const isTarget = rc.idx === selectedApp && animState.t > 0.04;
+    ctx.save();
+    if (isTarget) ctx.globalAlpha = Math.max(0, 1 - animState.t * 3.2);
+    const ig = ctx.createLinearGradient(rc.x, rc.y, rc.x + rc.w, rc.y + rc.h);
+    ig.addColorStop(0, app.c1);
+    ig.addColorStop(1, app.c2);
+    roundRectPath(rc.x, rc.y, rc.w, rc.h, rc.w * 0.30);
+    ctx.fillStyle = ig;
+    ctx.fill();
+    ctx.font = `${Math.round(rc.w * 0.46)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(app.emoji, rc.x + rc.w / 2, rc.y + rc.h / 2 + 1);
+    if (rc.idx < 8) {
+      ctx.fillStyle = "rgba(255,255,255,0.78)";
+      ctx.font = "500 9.5px -apple-system,sans-serif";
+      ctx.textBaseline = "top";
+      ctx.fillText(app.name, rc.x + rc.w / 2, rc.y + rc.h + 5);
+    }
+    ctx.restore();
+  }
+
+  // Home bar
+  roundRectPath(CW / 2 - 42, CH - 10, 84, 4, 2);
+  ctx.fillStyle = "rgba(255,255,255,0.45)";
+  ctx.fill();
+}
+
+function drawGenieWindow(p) {
+  if (p <= 0.005) return;
+  const rc = iconRects[selectedApp] || iconRects[6];
+  const cfg = PRESETS[activePreset];
+  const app = APPS[selectedApp];
+
+  // p=0 is icon, p=1 is fullscreen app window
+  const s = easeOutQuint(p);
+  const pinchPhase = Math.sin(Math.min(1, p) * Math.PI);
+  const bendAmt = 0.24 * cfg.bend * pinchPhase;
+  const stretchAmt = 0.16 * cfg.stretch * pinchPhase;
+  const liftOffset = (1 - s) * 18 * cfg.lift * Math.sin(p * Math.PI);
+
+  const topY = lerp(rc.y - liftOffset, 0, Math.min(1, s * (1 + stretchAmt * 0.35)));
+  const botY = lerp(rc.y + rc.h, CH, Math.max(0, (s - stretchAmt * 0.25) / (1 - stretchAmt * 0.25)));
+  const topL = lerp(rc.x, 0, Math.min(1, s * 1.12));
+  const topR = lerp(rc.x + rc.w, CW, Math.min(1, s * 1.12));
+  const botL = lerp(rc.x, 0, Math.pow(s, 1 + 0.85 * cfg.bend));
+  const botR = lerp(rc.x + rc.w, CW, Math.pow(s, 1 + 0.85 * cfg.bend));
+
+  // Mesh strips for genuine smooth Genie silhouette
+  const steps = 28;
+  ctx.save();
+  ctx.beginPath();
+  const leftPts = [];
+  const rightPts = [];
+  for (let i = 0; i <= steps; i++) {
+    const v = i / steps; // 0 top -> 1 bottom
+    const y = lerp(topY, botY, v);
+    // Cubic S-curve easing along vertical axis (the Genie hourglass funnel)
+    const curve = easeInOutCubic(v);
+    const pinch = Math.sin(v * Math.PI) * bendAmt * CW * 0.32;
+    const xl = lerp(topL, botL, curve) + (botL > topL ? pinch * 0.45 : -pinch * 0.25);
+    const xr = lerp(topR, botR, curve) - (botR < topR ? pinch * 0.45 : -pinch * 0.25);
+    leftPts.push([xl, y]);
+    rightPts.push([xr, y]);
+  }
+  ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+  for (let i = 1; i <= steps; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+  for (let i = steps; i >= 0; i--) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+  ctx.closePath();
+
+  // Fill app surface
+  const bg = ctx.createLinearGradient(0, topY, 0, botY);
+  bg.addColorStop(0, "#F8F9FF");
+  bg.addColorStop(1, "#ECE9FF");
+  ctx.fillStyle = bg;
+  ctx.shadowColor = "rgba(18,12,56,0.45)";
+  ctx.shadowBlur = 22 * (1 - p * 0.4);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.clip();
+
+  // App content inside warped mesh
+  const alpha = Math.min(1, p * 1.6);
+  ctx.globalAlpha = alpha;
+  const hdr = ctx.createLinearGradient(0, topY, CW, topY + 110);
+  hdr.addColorStop(0, app.c1);
+  hdr.addColorStop(1, app.c2);
+  ctx.fillStyle = hdr;
+  ctx.fillRect(0, topY, CW, 118);
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "800 22px -apple-system,sans-serif";
+  ctx.fillText(app.emoji + " " + app.name, 20, topY + 64);
+  ctx.font = "600 11.5px -apple-system,sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.fillText("Genie · " + activePreset.toUpperCase(), 20, topY + 86);
+
+  // Skeleton cards inside app
+  for (let k = 0; k < 3; k++) {
+    const cy = topY + 136 + k * 84;
+    roundRectPath(16, cy, CW - 32, 68, 18);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fill();
+    roundRectPath(28, cy + 16, 36, 36, 11);
+    ctx.fillStyle = k === 0 ? "rgba(106,69,255,0.18)" : k === 1 ? "rgba(45,107,255,0.16)" : "rgba(180,60,240,0.16)";
+    ctx.fill();
+    roundRectPath(76, cy + 20, CW - 130, 11, 5);
+    ctx.fillStyle = "rgba(20,20,50,0.14)";
+    ctx.fill();
+    roundRectPath(76, cy + 38, CW - 172, 9, 4);
+    ctx.fillStyle = "rgba(20,20,50,0.08)";
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Glowing curve rim highlight while morphing
+  if (p > 0.04 && p < 0.96) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+    for (let i = 1; i <= steps; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+    ctx.moveTo(rightPts[0][0], rightPts[0][1]);
+    for (let i = 1; i <= steps; i++) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+    ctx.strokeStyle = `rgba(255,255,255,${0.55 * pinchPhase})`;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawFrame(p) {
+  ctx.clearRect(0, 0, CW, CH);
+  drawWallpaper();
+  drawGenieWindow(p);
+}
+
+let rafId = null;
+function playGenieCycle(appIdx) {
+  if (appIdx !== undefined) selectedApp = appIdx;
+  if (rafId) cancelAnimationFrame(rafId);
+  clearTimeout(animState.autoTimer);
+  const cfg = PRESETS[activePreset];
+  const openMs = 540 / cfg.speed;
+  const holdMs = 520;
+  const closeMs = 580 / cfg.speed;
+  const t0 = performance.now();
+
+  function tick(now) {
+    const dt = now - t0;
+    let p = 0;
+    if (dt < openMs) {
+      p = dt / openMs;
+    } else if (dt < openMs + holdMs) {
+      p = 1;
+    } else if (dt < openMs + holdMs + closeMs) {
+      p = 1 - (dt - openMs - holdMs) / closeMs;
+    } else {
+      animState.t = 0;
+      drawFrame(0);
+      scheduleAuto();
+      return;
+    }
+    animState.t = p;
+    drawFrame(p);
+    rafId = requestAnimationFrame(tick);
+  }
+  rafId = requestAnimationFrame(tick);
+}
+
+function scheduleAuto() {
+  clearTimeout(animState.autoTimer);
+  animState.autoTimer = setTimeout(() => {
+    selectedApp = (selectedApp + 1) % iconRects.length;
+    playGenieCycle(selectedApp);
+  }, 3200);
+}
+
+document.getElementById("screenWrap").addEventListener("click", e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  let nearest = selectedApp, best = 1e9;
+  for (const rc of iconRects) {
+    const dx = x - (rc.x + rc.w / 2);
+    const dy = y - (rc.y + rc.h / 2);
+    const d = dx * dx + dy * dy;
+    if (d < best) { best = d; nearest = rc.idx; }
+  }
+  playGenieCycle(nearest);
+});
+
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    activePreset = btn.dataset.preset;
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.toggle("active", b === btn));
+    playGenieCycle(selectedApp);
+  });
+});
+
+window.addEventListener("resize", resizeCanvas);
+applyLang(detectLang());
+resizeCanvas();
+setTimeout(() => playGenieCycle(6), 600);
+fetchLiveGitHub();
+</script>
+</body>
+</html>
