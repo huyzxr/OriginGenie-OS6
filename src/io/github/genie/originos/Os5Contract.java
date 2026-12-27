@@ -91,9 +91,11 @@ public final class Os5Contract {
         // IconController access (optional)
         Field iconControllerInstance; // IconController.sInstance
         Field currentIconInfo;        // IconController.mCurrentIconInfo
+        Field currentIconType;        // IconController.mCurrentIconType (optional)
         Field floatingIconField;      // IconController.mFloatingIcon
         Field iconControllerContext;  // IconController.mContext
         Field iconContent;            // IconInfo.content (Bitmap)
+        Field iconIsViewFound;        // IconInfo.isViewFound (optional)
         volatile View fallbackIconView;
     }
 
@@ -363,9 +365,11 @@ public final class Os5Contract {
             Class<?> info = type(loader, ICON_INFO);
             s.iconControllerInstance = staticField(ic, "sInstance", ic);
             s.currentIconInfo = field(ic, "mCurrentIconInfo", info);
+            s.currentIconType = optionalFieldAny(ic, "mCurrentIconType");
             s.floatingIconField = fieldAny(ic, "mFloatingIcon");
             s.iconControllerContext = field(ic, "mContext", Context.class);
             s.iconContent = field(info, "content", Bitmap.class);
+            s.iconIsViewFound = optionalField(info, "isViewFound", boolean.class);
         } catch (Throwable t) {
             Log.INSTANCE.e("OriginOS 5 IconController unavailable, icons won't warp", t);
             s.iconContent = null;
@@ -437,13 +441,13 @@ public final class Os5Contract {
         try {
             RectF rawFrom = (RectF) s.startRect.get(source);
             RectF rawTo = (RectF) s.targetRect.get(source);
-            if (rawFrom == null || rawTo == null) return null;
+            if (!isValidRect(rawFrom) || !isValidRect(rawTo)) return null;
 
             RectF from = new RectF(rawFrom);
             RectF to = new RectF(rawTo);
-            float fromRadius = s.startRadius.getFloat(source);
-            float toRadius = s.targetRadius.getFloat(source);
-            float fromAlpha = s.startAlpha.getFloat(source);
+            float fromRadius = sanitizeNonNegative(s.startRadius.getFloat(source), 0.0f);
+            float toRadius = sanitizeNonNegative(s.targetRadius.getFloat(source), 0.0f);
+            float fromAlpha = sanitizeUnit(s.startAlpha.getFloat(source), 1.0f);
             boolean opening = c.open.getBoolean(source);
             float[] sp = (float[]) s.springParams.get(source);
 
@@ -617,7 +621,9 @@ public final class Os5Contract {
                 if (dl instanceof View) rootView = (View) dl;
             }
             if (rootView == null && launcher instanceof Activity) {
-                Window w = ((Activity) launcher).getWindow();
+                Activity act = (Activity) launcher;
+                if (act.isDestroyed() || act.isFinishing()) return null;
+                Window w = act.getWindow();
                 if (w != null) rootView = w.getDecorView();
             }
             if (rootView == null) return null;
@@ -647,8 +653,18 @@ public final class Os5Contract {
             if (ctrl == null) return null;
             Object info = s.currentIconInfo.get(ctrl);
             if (info == null) return null;
+            if (s.iconIsViewFound != null && !s.iconIsViewFound.getBoolean(info)) {
+                return null;
+            }
+            if (s.currentIconType != null) {
+                Object iconType = s.currentIconType.get(ctrl);
+                if (isNonSquareIconType(iconType)) return null;
+            }
             Bitmap bmp = (Bitmap) s.iconContent.get(info);
             if (bmp == null || bmp.isRecycled()) return null;
+            int bw = bmp.getWidth();
+            int bh = bmp.getHeight();
+            if (!isAcceptableIconAspect(bw, bh)) return null;
 
             View view = null;
             Object floating = s.floatingIconField.get(ctrl);
@@ -842,6 +858,58 @@ public final class Os5Contract {
         }
         f.setAccessible(true);
         return f;
+    }
+
+    private static Field optionalField(Class<?> owner, String name, Class<?> type) {
+        try {
+            return field(owner, name, type);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Field optionalFieldAny(Class<?> owner, String name) {
+        try {
+            return fieldAny(owner, name);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static boolean isValidRect(RectF r) {
+        if (r == null) return false;
+        float w = r.width();
+        float h = r.height();
+        return Float.isFinite(r.left) && Float.isFinite(r.top)
+                && Float.isFinite(r.right) && Float.isFinite(r.bottom)
+                && w > 0.0f && h > 0.0f;
+    }
+
+    static float sanitizeNonNegative(float v, float fallback) {
+        if (!Float.isFinite(v)) return fallback;
+        return v < 0.0f ? 0.0f : v;
+    }
+
+    static float sanitizeUnit(float v, float fallback) {
+        if (!Float.isFinite(v)) return fallback;
+        if (v < 0.0f) return 0.0f;
+        if (v > 1.0f) return 1.0f;
+        return v;
+    }
+
+    static boolean isNonSquareIconType(Object iconType) {
+        if (iconType == null) return false;
+        String name = iconType.toString();
+        return name.contains("WIDGET")
+                || name.contains("IRREGULAR")
+                || name.contains("1_2")
+                || name.contains("2_1");
+    }
+
+    static boolean isAcceptableIconAspect(int w, int h) {
+        if (w <= 0 || h <= 0) return false;
+        float ratio = (float) w / (float) h;
+        return ratio >= 0.80f && ratio <= 1.25f;
     }
 
     private static Field staticField(Class<?> owner, String name, Class<?> type) throws NoSuchFieldException {

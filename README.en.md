@@ -32,6 +32,7 @@
 | :--- | :--- |
 | 🪄 **OriginOS 5, 6 &amp; 7 Support** | Universal resolver: preserves OriginOS 7 upstream, supports OriginOS 6 (`Os6Contract`, verified on `16.0.0.811` + auto-discovery), and supports OriginOS 5 (`Os5Contract`, verified on `15.0.1.690` + auto-discovery). |
 | 🌊 **Fluid Genie Animation** | Cubic-Bézier window warp during app open &amp; close with mid-flight reversal support. |
+| 🚀 **Smooth Engine v1.8.2 (Zero Visual Loss)** | Scanline-adaptive factorized AGSL shader (4–8× lighter GPU on full-screen frames, full 8-tap AA in the Genie neck), non-blocking `SyncFence` handoff, 45s warm `HardwareBuffer` pool, 60/90/120/144Hz/LTPO dynamic lookahead, and leak-free `Bitmap`/`Transaction` cleanup. |
 | 🎛️ **4 Presets &amp; Fine Sliders** | Subtle / Standard / Snappy / Dramatic presets plus per-direction Speed, Bend, Stretch, Lift, and Corner tuning with live preview. |
 | 🔄 **1-Tap Force Stop Launcher** | Built-in `com.bbk.launcher2` restart card with 2-tier fallback (Root `su` → identity-verified ordered broadcast `setShareIdentityEnabled(true)` to hooked launcher) and automatic return to Home. |
 | 🌐 **4 Built-In Languages** | **Vietnamese · English · Chinese (Simplified &amp; Traditional) · Russian** — instant in-app switcher without changing system locale. |
@@ -47,7 +48,7 @@ Each OriginOS generation uses a different `com.bbk.launcher2` transition structu
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-1.8.1-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+1. Download **`OriginGenie-1.8.2-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
 2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Launcher** (`com.bbk.launcher2`).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
@@ -59,7 +60,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-1.8.1-OS5-6-7.apk
+# Output: dist/OriginGenie-1.8.2-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits

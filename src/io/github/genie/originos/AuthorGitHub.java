@@ -161,7 +161,7 @@ public final class AuthorGitHub {
         this.palette = new Palette(activity);
         this.prefs = activity.getSharedPreferences("github_sync", Activity.MODE_PRIVATE);
 
-        String ver = "1.8.1-os56";
+        String ver = "1.8.2-os56";
         try {
             String vn = activity.getPackageManager()
                     .getPackageInfo(activity.getPackageName(), 0).versionName;

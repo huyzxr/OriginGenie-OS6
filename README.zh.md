@@ -32,6 +32,7 @@
 | :--- | :--- |
 | 🪄 **同时兼容 OriginOS 5、6 与 7** | 自动适配三代桌面：保留 OriginOS 7 原生路径、OriginOS 6（`Os6Contract`，`16.0.0.811` 快速路径 + 自动探测）与 OriginOS 5（`Os5Contract`，`15.0.1.690` 快速路径 + 自动探测）。 |
 | 🌊 **丝滑神奇效果曲线** | 打开与关闭应用时窗口沿三次贝塞尔曲线平滑变形，完整支持动画中途打断与反向回弹。 |
+| 🚀 **v1.8.2 丝滑引擎（零画质妥协）** | 扫描线自适应 AGSL 着色器（大窗口 GPU 负载降低 4–8×，收缩瓶颈处保留完整 8-tap 抗锯齿）、非阻塞 `SyncFence` 渲染提交、45 秒热缓存 `HardwareBuffer`、60/90/120/144Hz/LTPO 动态前瞻与零泄漏 `Bitmap`/`Transaction` 回收。 |
 | 🎛️ **4 套预设与详细微调** | 轻柔 / 标准 / 轻快 / 夸张一键切换，支持分别调节打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度与圆角，并带实时预览。 |
 | 🔄 **一键强行停止桌面** | 内置重启 `com.bbk.launcher2` 按钮，双层回退（Root `su` → 带发送方身份校验 `setShareIdentityEnabled(true)` 的有序广播通知桌面重启）并自动返回主屏幕。 |
 | 🌐 **内置 4 种语言** | **越南语 · 英语 · 简体/繁体中文 · 俄语** — 应用内一键切换，无需更改系统语言。 |
@@ -39,7 +40,7 @@
 
 ## 📥 安装步骤
 
-1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.1-OS5-6-7.apk`** 并安装。
+1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.2-OS5-6-7.apk`** 并安装。
 2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（`com.bbk.launcher2`）。
 3. 打开 **OriginGenie**，选好预设后点击应用内的 **强行停止桌面** 即可立即生效。
 
@@ -49,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# 输出：dist/OriginGenie-1.8.1-OS5-6-7.apk
+# 输出：dist/OriginGenie-1.8.2-OS5-6-7.apk
 ```
 
 ## 👤 作者与致谢

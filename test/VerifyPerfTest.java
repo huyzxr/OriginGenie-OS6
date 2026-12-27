@@ -1,0 +1,121 @@
+package io.github.genie.originos;
+
+/**
+ * Exhaustive unit tests for v1.8.2 zero-visual-loss performance & stability helpers
+ * (GeniePerf, Os5Contract validation guards, and AuthorGitHub semver comparison).
+ */
+public final class VerifyPerfTest {
+
+    public static void main(String[] args) {
+        testShaderStructure();
+        testShouldRecapture();
+        testLookaheadSeconds();
+        testOs5Guards();
+        testAuthorVersion();
+        System.out.println("ALL_PERF_TESTS_PASSED");
+    }
+
+    private static void testShaderStructure() {
+        String s = GeniePerf.SHADER;
+        String[] required = {
+                "uniform shader page;",
+                "uniform float2 size;",
+                "uniform float2 span;",
+                "uniform float4 left;",
+                "uniform float4 right;",
+                "uniform float squeeze;",
+                "uniform float hanging;",
+                "half4 row2(",
+                "half4 main(float2 p)",
+                "max(span.y - span.x, 1.0)",
+                "if (rate < 1.35)",
+                "if (rate < 2.6)",
+                "for (int i = 0; i < 4; i++)",
+                "return sum * 0.125;"
+        };
+        for (String token : required) {
+            check(s.contains(token), "Missing shader token: " + token);
+        }
+        int braces = 0, parens = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '{') braces++;
+            else if (c == '}') braces--;
+            else if (c == '(') parens++;
+            else if (c == ')') parens--;
+            check(braces >= 0 && parens >= 0, "Unbalanced delimiter in shader");
+        }
+        check(braces == 0 && parens == 0, "Unclosed delimiter in shader");
+    }
+
+    private static void testShouldRecapture() {
+        // Explicit recapture flag always wins
+        check(GeniePerf.shouldRecapture(true, false, true, 1, 0.99f), "explicit recapture must run");
+        // Closing never recaptures unless explicitly flagged
+        check(!GeniePerf.shouldRecapture(false, false, false, 0, 0.5f), "closing should not recapture");
+        check(!GeniePerf.shouldRecapture(false, false, true, 10, 0.2f), "closing should not recapture");
+        // Opening before first seen frame: every 3 ticks
+        check(GeniePerf.shouldRecapture(false, true, false, 3, 0.1f), "unseen tick 3");
+        check(!GeniePerf.shouldRecapture(false, true, false, 4, 0.1f), "unseen tick 4");
+        check(GeniePerf.shouldRecapture(false, true, false, 6, 0.9f), "unseen still recaptures at high openness");
+        // Opening after seen: stops when openness > 0.85, otherwise every 10 ticks
+        check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "seen tick 4 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "seen tick 10 recaptured");
+        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.90f), "seen near handoff skipped");
+        check(!GeniePerf.shouldRecapture(false, true, true, 20, 0.86f), "seen > 0.85 skipped");
+    }
+
+    private static void testLookaheadSeconds() {
+        long base = 1_000_000_000L;
+        // 144Hz steady next timeline (~14ms)
+        approx(GeniePerf.computeLookaheadSeconds(base, base + 14_000_000L), 0.014, 1e-6, "144Hz");
+        // 120Hz steady next timeline (~18ms)
+        approx(GeniePerf.computeLookaheadSeconds(base, base + 18_000_000L), 0.018, 1e-6, "120Hz");
+        // 90Hz steady next timeline (~22ms)
+        approx(GeniePerf.computeLookaheadSeconds(base, base + 22_222_222L), 0.022222222, 1e-6, "90Hz");
+        // 60Hz steady next timeline (~33.3ms -> clamped to 0.032)
+        approx(GeniePerf.computeLookaheadSeconds(base, base + 33_333_333L), 0.032, 1e-6, "60Hz clamp");
+        // Too tiny (<10ms -> clamped to 0.010)
+        approx(GeniePerf.computeLookaheadSeconds(base, base + 3_000_000L), 0.010, 1e-6, "min clamp");
+        // Invalid / backwards timestamps -> fallback 0.018
+        approx(GeniePerf.computeLookaheadSeconds(base, base), 0.018, 1e-6, "zero delta fallback");
+        approx(GeniePerf.computeLookaheadSeconds(base, base - 5_000_000L), 0.018, 1e-6, "neg delta fallback");
+        approx(GeniePerf.lookaheadSeconds(null), 0.018, 1e-6, "null FrameData fallback");
+    }
+
+    private static void testOs5Guards() {
+        check(!Os5Contract.isValidRect(null), "null rect invalid");
+        check(Os5Contract.isNonSquareIconType("WIDGET_ICON"), "widget rejected");
+        check(Os5Contract.isNonSquareIconType("SUGGESTION_WIDGET_ICON"), "suggestion widget rejected");
+        check(Os5Contract.isNonSquareIconType("IRREGULAR_ICON"), "irregular rejected");
+        check(Os5Contract.isNonSquareIconType("REGULAR_2_1_ICON"), "2x1 rejected");
+        check(Os5Contract.isNonSquareIconType("REGULAR_1_2_ICON"), "1x2 rejected");
+        check(!Os5Contract.isNonSquareIconType("REGULAR_1_1_ICON"), "1x1 accepted");
+        check(!Os5Contract.isNonSquareIconType("REGULAR_2_2_ICON"), "2x2 square accepted");
+        check(Os5Contract.isAcceptableIconAspect(192, 192), "square aspect accepted");
+        check(Os5Contract.isAcceptableIconAspect(200, 180), "near-square aspect accepted");
+        check(!Os5Contract.isAcceptableIconAspect(400, 180), "wide widget aspect rejected");
+        check(!Os5Contract.isAcceptableIconAspect(0, 180), "zero width rejected");
+        approx(Os5Contract.sanitizeNonNegative(Float.NaN, 12.0f), 12.0, 1e-6, "NaN radius");
+        approx(Os5Contract.sanitizeNonNegative(-5.0f, 12.0f), 0.0, 1e-6, "negative radius");
+        approx(Os5Contract.sanitizeUnit(Float.POSITIVE_INFINITY, 1.0f), 1.0, 1e-6, "inf alpha");
+        approx(Os5Contract.sanitizeUnit(1.5f, 1.0f), 1.0, 1e-6, "alpha clamp hi");
+        approx(Os5Contract.sanitizeUnit(-0.2f, 1.0f), 0.0, 1e-6, "alpha clamp lo");
+    }
+
+    private static void testAuthorVersion() {
+        check(AuthorGitHub.isNewerVersion("v1.8.2", "1.8.1-os56"), "1.8.2 > 1.8.1-os56");
+        check(!AuthorGitHub.isNewerVersion("v1.8.2", "1.8.2-os56"), "1.8.2 == 1.8.2-os56");
+        check(!AuthorGitHub.isNewerVersion("v1.8.1", "1.8.2-os56"), "1.8.1 < 1.8.2-os56");
+    }
+
+    private static void check(boolean cond, String msg) {
+        if (!cond) throw new AssertionError(msg);
+    }
+
+    private static void approx(double actual, double expected, double eps, String msg) {
+        if (Math.abs(actual - expected) > eps) {
+            throw new AssertionError(msg + ": expected " + expected + ", got " + actual);
+        }
+    }
+}

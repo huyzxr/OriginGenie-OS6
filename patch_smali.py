@@ -301,6 +301,391 @@ hp_patch = """    .line 73
     return-void"""
 hp_path.write_text(hp_src.replace(hp_anchor, hp_patch, 1), encoding="utf-8")
 
+# 1h. Performance & stability patches (v1.8.2 — zero visual loss)
+
+# 1h-1. Factorized, scanline-adaptive AGSL warp shader in Sheet, GenieSession, and Preview
+OLD_SHADER = (
+    r'"\n            uniform shader page;\n'
+    r'            uniform float2 size;\n'
+    r'            uniform float2 span;\n'
+    r'            uniform float4 left;\n'
+    r'            uniform float4 right;\n'
+    r'            uniform float squeeze;\n'
+    r'            uniform float hanging;\n'
+    r'            float edge(float4 e, float q) { return e.x + q * (e.y + q * (e.z + q * e.w)); }\n'
+    r'            half4 at(float2 p) {\n'
+    r'                float q = clamp((p.y - span.x) / (span.y - span.x), 0.0, 1.0);\n'
+    r'                float l = edge(left, q);\n'
+    r'                float u = clamp((p.x - l) / max(edge(right, q) - l, 1.0), 0.0, 1.0);\n'
+    r'                float t = mix(q, 1.0 - q, hanging);\n'
+    r'                float b = 1.0 + squeeze;\n'
+    r'                float v = 2.0 * t / (b + sqrt(max(b * b - 4.0 * squeeze * t, 0.0)));\n'
+    r'                return page.eval(float2(u, mix(v, 1.0 - v, hanging)) * size);\n'
+    r'            }\n'
+    r'            half4 main(float2 p) {\n'
+    r'                half4 sum = half4(0.0);\n'
+    r'                for (int i = 0; i < 4; i++) {\n'
+    r'                    float y = p.y - 0.375 + 0.25 * float(i);\n'
+    r'                    sum += at(float2(p.x - 0.25, y)) + at(float2(p.x + 0.25, y));\n'
+    r'                }\n'
+    r'                return sum * 0.125;\n'
+    r'            }\n'
+    r'        "'
+)
+NEW_SHADER = (
+    r'"\n            uniform shader page;\n'
+    r'            uniform float2 size;\n'
+    r'            uniform float2 span;\n'
+    r'            uniform float4 left;\n'
+    r'            uniform float4 right;\n'
+    r'            uniform float squeeze;\n'
+    r'            uniform float hanging;\n'
+    r'            float edge(float4 e, float q) { return e.x + q * (e.y + q * (e.z + q * e.w)); }\n'
+    r'            half4 row2(float px, float py, float invSpan, float b, float bb, float s4) {\n'
+    r'                float q = clamp((py - span.x) * invSpan, 0.0, 1.0);\n'
+    r'                float l = edge(left, q);\n'
+    r'                float invW = 1.0 / max(edge(right, q) - l, 1.0);\n'
+    r'                float t = mix(q, 1.0 - q, hanging);\n'
+    r'                float v = 2.0 * t / max(b + sqrt(max(bb - s4 * t, 0.0)), 0.0001);\n'
+    r'                float vy = mix(v, 1.0 - v, hanging) * size.y;\n'
+    r'                float u1 = clamp((px - 0.25 - l) * invW, 0.0, 1.0) * size.x;\n'
+    r'                float u2 = clamp((px + 0.25 - l) * invW, 0.0, 1.0) * size.x;\n'
+    r'                return page.eval(float2(u1, vy)) + page.eval(float2(u2, vy));\n'
+    r'            }\n'
+    r'            half4 main(float2 p) {\n'
+    r'                float invSpan = 1.0 / max(span.y - span.x, 1.0);\n'
+    r'                float b = 1.0 + squeeze;\n'
+    r'                float bb = b * b;\n'
+    r'                float s4 = 4.0 * squeeze;\n'
+    r'                float q0 = clamp((p.y - span.x) * invSpan, 0.0, 1.0);\n'
+    r'                float l0 = edge(left, q0);\n'
+    r'                float w0 = max(edge(right, q0) - l0, 1.0);\n'
+    r'                float t0 = mix(q0, 1.0 - q0, hanging);\n'
+    r'                float d0 = sqrt(max(bb - s4 * t0, 0.0));\n'
+    r'                float rate = max(size.x / w0, (size.y * invSpan) / max(d0, 0.25));\n'
+    r'                if (rate < 1.35) {\n'
+    r'                    float u0 = clamp((p.x - l0) / w0, 0.0, 1.0) * size.x;\n'
+    r'                    float v0 = 2.0 * t0 / max(b + d0, 0.0001);\n'
+    r'                    return page.eval(float2(u0, mix(v0, 1.0 - v0, hanging) * size.y));\n'
+    r'                }\n'
+    r'                if (rate < 2.6) {\n'
+    r'                    return (row2(p.x, p.y - 0.25, invSpan, b, bb, s4) + row2(p.x, p.y + 0.25, invSpan, b, bb, s4)) * 0.25;\n'
+    r'                }\n'
+    r'                half4 sum = half4(0.0);\n'
+    r'                for (int i = 0; i < 4; i++) {\n'
+    r'                    sum += row2(p.x, p.y - 0.375 + 0.25 * float(i), invSpan, b, bb, s4);\n'
+    r'                }\n'
+    r'                return sum * 0.125;\n'
+    r'            }\n'
+    r'        "'
+)
+
+for shader_file in ("Sheet.smali", "GenieSession.smali", "Preview.smali"):
+    sp = apk_dir / "smali/io/github/genie/originos" / shader_file
+    stxt = sp.read_text(encoding="utf-8")
+    assert stxt.count(OLD_SHADER) == 1, f"AGSL shader literal not uniquely found in {shader_file}"
+    sp.write_text(stxt.replace(OLD_SHADER, NEW_SHADER, 1), encoding="utf-8")
+
+# 1h-2. FramePool.smali: warm 45s HardwareBuffer pool + non-blocking acquire SyncFence presentation
+fp_path = apk_dir / "smali/io/github/genie/originos/FramePool.smali"
+fp_src = fp_path.read_text(encoding="utf-8")
+
+assert fp_src.count(".field public static final KEEP_MS:J = 0x1388L") == 1
+fp_src = fp_src.replace(
+    ".field public static final KEEP_MS:J = 0x1388L",
+    ".field public static final KEEP_MS:J = 0xafc8L",
+    1,
+)
+assert fp_src.count("const-wide/16 v2, 0x1388") == 1
+fp_src = fp_src.replace("const-wide/16 v2, 0x1388", "const-wide/32 v2, 0xafc8", 1)
+assert fp_src.count("const-wide/16 v2, 0x13ec") == 1
+fp_src = fp_src.replace("const-wide/16 v2, 0x13ec", "const-wide/32 v2, 0xb02c", 1)
+
+fp_draw_old = re.compile(
+    r"\.method private static final draw\$lambda\$1\("
+    r"Lio/github/genie/originos/FramePool;"
+    r"Lkotlin/jvm/functions/Function1;"
+    r"Lio/github/genie/originos/FramePool\$Slot;"
+    r"JLandroid/graphics/HardwareBufferRenderer\$RenderResult;\)V"
+    r"[\s\S]*?^\.end method$",
+    flags=re.MULTILINE,
+)
+fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/originos/FramePool;Lkotlin/jvm/functions/Function1;Lio/github/genie/originos/FramePool$Slot;JLandroid/graphics/HardwareBufferRenderer$RenderResult;)V
+    .locals 6
+
+    new-instance v0, Landroid/view/SurfaceControl$Transaction;
+
+    invoke-direct {v0}, Landroid/view/SurfaceControl$Transaction;-><init>()V
+
+    invoke-virtual {p5}, Landroid/graphics/HardwareBufferRenderer$RenderResult;->getFence()Landroid/hardware/SyncFence;
+
+    move-result-object v1
+
+    const/4 v2, 0x0
+
+    :try_start_0
+    invoke-virtual {p5}, Landroid/graphics/HardwareBufferRenderer$RenderResult;->getStatus()I
+
+    move-result v3
+
+    if-nez v3, :cond_0
+
+    iget-boolean v3, p0, Lio/github/genie/originos/FramePool;->closed:Z
+
+    if-nez v3, :cond_0
+
+    invoke-interface {p1, v0}, Lkotlin/jvm/functions/Function1;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v3
+
+    check-cast v3, Ljava/lang/Boolean;
+
+    invoke-virtual {v3}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result v3
+
+    if-eqz v3, :cond_0
+
+    const/4 v3, 0x1
+
+    invoke-virtual {p2, v3}, Lio/github/genie/originos/FramePool$Slot;->setShown(Z)V
+
+    const-wide/16 v4, 0x0
+
+    cmp-long v3, p3, v4
+
+    if-ltz v3, :cond_skip_tl
+
+    invoke-virtual {v0, p3, p4}, Landroid/view/SurfaceControl$Transaction;->setFrameTimeline(J)Landroid/view/SurfaceControl$Transaction;
+
+    :cond_skip_tl
+    iget-object v3, p0, Lio/github/genie/originos/FramePool;->target:Landroid/view/SurfaceControl;
+
+    invoke-virtual {p2}, Lio/github/genie/originos/FramePool$Slot;->getBuffer()Landroid/hardware/HardwareBuffer;
+
+    move-result-object v4
+
+    new-instance v5, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda4;
+
+    invoke-direct {v5, p0, p2}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda4;-><init>(Lio/github/genie/originos/FramePool;Lio/github/genie/originos/FramePool$Slot;)V
+
+    invoke-static {v0, v3, v4, v1, v5}, Lio/github/genie/originos/GeniePerf;->presentBuffer(Landroid/view/SurfaceControl$Transaction;Landroid/view/SurfaceControl;Landroid/hardware/HardwareBuffer;Landroid/hardware/SyncFence;Ljava/util/function/Consumer;)Z
+
+    move-result v2
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    :cond_0
+    sget-object v3, Lio/github/genie/originos/FramePool;->PATIENCE:Ljava/time/Duration;
+
+    invoke-static {v1, v2, v3}, Lio/github/genie/originos/GeniePerf;->finishFence(Landroid/hardware/SyncFence;ZLjava/time/Duration;)V
+
+    invoke-virtual {v0}, Landroid/view/SurfaceControl$Transaction;->close()V
+
+    iget-object v3, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
+
+    new-instance v4, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;
+
+    invoke-direct {v4, p2, p0}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;-><init>(Lio/github/genie/originos/FramePool$Slot;Lio/github/genie/originos/FramePool;)V
+
+    invoke-virtual {v3, v4}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    return-void
+
+    :catchall_0
+    move-exception v3
+
+    sget-object v4, Lio/github/genie/originos/FramePool;->PATIENCE:Ljava/time/Duration;
+
+    invoke-static {v1, v2, v4}, Lio/github/genie/originos/GeniePerf;->finishFence(Landroid/hardware/SyncFence;ZLjava/time/Duration;)V
+
+    invoke-virtual {v0}, Landroid/view/SurfaceControl$Transaction;->close()V
+
+    iget-object v4, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
+
+    new-instance v5, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;
+
+    invoke-direct {v5, p2, p0}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;-><init>(Lio/github/genie/originos/FramePool$Slot;Lio/github/genie/originos/FramePool;)V
+
+    invoke-virtual {v4, v5}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    throw v3
+.end method"""
+fp_src, fp_n = fp_draw_old.subn(fp_draw_new, fp_src)
+assert fp_n == 1, f"Expected 1 FramePool.draw$lambda$1 replacement, got {fp_n}"
+fp_path.write_text(fp_src, encoding="utf-8")
+
+# 1h-3. LayerCapture.smali: zero-leak hasContent() + immediate recycle of rejected captures
+lc2_path = apk_dir / "smali/io/github/genie/originos/LayerCapture.smali"
+lc2_src = lc2_path.read_text(encoding="utf-8")
+
+has_content_old = re.compile(
+    r"\.method private final hasContent\(Landroid/graphics/Bitmap;\)Z[\s\S]*?^\.end method$",
+    flags=re.MULTILINE,
+)
+has_content_new = """.method private final hasContent(Landroid/graphics/Bitmap;)Z
+    .locals 0
+
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->hasContent(Landroid/graphics/Bitmap;)Z
+
+    move-result p0
+
+    return p0
+.end method"""
+lc2_src, hc_n = has_content_old.subn(has_content_new, lc2_src)
+assert hc_n == 1, f"Expected 1 LayerCapture.hasContent replacement, got {hc_n}"
+
+lc2_reject_anchor = """    :cond_4
+    return-object v1
+
+    :cond_5"""
+assert lc2_src.count(lc2_reject_anchor) == 1, "LayerCapture reject anchor not uniquely found"
+lc2_src = lc2_src.replace(
+    lc2_reject_anchor,
+    """    :cond_4
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->recycleQuietly(Landroid/graphics/Bitmap;)V
+
+    return-object v1
+
+    :cond_5""",
+    1,
+)
+lc2_path.write_text(lc2_src, encoding="utf-8")
+
+# 1h-4. GenieSession.smali: dynamic refresh-rate lookahead, smart recapture cadence, close all Transactions
+gs_path = apk_dir / "smali/io/github/genie/originos/GenieSession.smali"
+gs_src = gs_path.read_text(encoding="utf-8")
+
+behind_old = """.method private final behind(D)D
+    .locals 6
+
+    .line 201
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->drawing:Z
+
+    if-eqz v0, :cond_0
+
+    iget-wide v1, p0, Lio/github/genie/originos/GenieSession;->caught:D
+
+    add-double/2addr v1, p1
+
+    iput-wide v1, p0, Lio/github/genie/originos/GenieSession;->caught:D
+
+    :cond_0
+    if-eqz v0, :cond_1
+
+    .line 202
+    iget-wide p1, p0, Lio/github/genie/originos/GenieSession;->lateBy:D
+
+    goto :goto_0
+
+    :cond_1
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/WindowMotion;->getElapsed()D
+
+    move-result-wide v0
+
+    add-double/2addr v0, p1
+
+    const-wide p1, 0x3f926e978d4fdf3bL    # 0.018
+
+    add-double/2addr p1, v0"""
+behind_new = """.method private final behind(DD)D
+    .locals 6
+
+    .line 201
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->drawing:Z
+
+    if-eqz v0, :cond_0
+
+    iget-wide v1, p0, Lio/github/genie/originos/GenieSession;->caught:D
+
+    add-double/2addr v1, p1
+
+    iput-wide v1, p0, Lio/github/genie/originos/GenieSession;->caught:D
+
+    :cond_0
+    if-eqz v0, :cond_1
+
+    .line 202
+    iget-wide p1, p0, Lio/github/genie/originos/GenieSession;->lateBy:D
+
+    goto :goto_0
+
+    :cond_1
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/WindowMotion;->getElapsed()D
+
+    move-result-wide v0
+
+    add-double/2addr v0, p1
+
+    add-double p1, v0, p3"""
+assert gs_src.count(behind_old) == 1, "GenieSession.behind anchor not uniquely found"
+gs_src = gs_src.replace(behind_old, behind_new, 1)
+
+ahead_call_old = """    iget-object v9, v1, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-direct {v1, v6, v7}, Lio/github/genie/originos/GenieSession;->behind(D)D
+
+    move-result-wide v10
+
+    const-wide v12, 0x3f926e978d4fdf3bL    # 0.018
+
+    sub-double v20, v12, v10"""
+ahead_call_new = """    iget-object v9, v1, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-static {v3}, Lio/github/genie/originos/GeniePerf;->lookaheadSeconds(Landroid/view/Choreographer$FrameData;)D
+
+    move-result-wide v12
+
+    invoke-direct {v1, v6, v7, v12, v13}, Lio/github/genie/originos/GenieSession;->behind(DD)D
+
+    move-result-wide v10
+
+    sub-double v20, v12, v10"""
+assert gs_src.count(ahead_call_old) == 1, "GenieSession.onVsync ahead anchor not uniquely found"
+gs_src = gs_src.replace(ahead_call_old, ahead_call_new, 1)
+
+recap_old = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z
+
+    if-nez v0, :cond_b
+
+    if-eqz v9, :cond_c
+
+    iget v0, v1, Lio/github/genie/originos/GenieSession;->ticks:I
+
+    rem-int/lit8 v0, v0, 0x4
+
+    if-nez v0, :cond_c
+
+    :cond_b
+    invoke-direct {v1}, Lio/github/genie/originos/GenieSession;->grab()V"""
+recap_new = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z
+
+    iget-boolean v2, v1, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    iget v4, v1, Lio/github/genie/originos/GenieSession;->ticks:I
+
+    invoke-static {v0, v9, v2, v4, v7}, Lio/github/genie/originos/GeniePerf;->shouldRecapture(ZZZIF)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_c
+
+    invoke-direct {v1}, Lio/github/genie/originos/GenieSession;->grab()V"""
+assert gs_src.count(recap_old) == 1, "GenieSession.onVsync recapture anchor not uniquely found"
+gs_src = gs_src.replace(recap_old, recap_new, 1)
+
+gs_src, tx_n = re.subn(
+    r"invoke-virtual \{([vp]\d+)\}, Landroid/view/SurfaceControl\$Transaction;->apply\(\)V",
+    r"invoke-static {\1}, Lio/github/genie/originos/GeniePerf;->applyAndClose(Landroid/view/SurfaceControl$Transaction;)V",
+    gs_src,
+)
+assert tx_n == 10, f"Expected 10 Transaction.apply() sites in GenieSession.smali, got {tx_n}"
+gs_path.write_text(gs_src, encoding="utf-8")
+
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
 strings = strings_path.read_text(encoding="utf-8")
 old_desc = "Genie app open/close animation for the OriginOS 7 launcher"
@@ -600,8 +985,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
 
 # 3. Bump version metadata cleanly
 yml = yml_path.read_text(encoding="utf-8")
-yml = re.sub(r"versionCode:\s*9\b", "versionCode: 11", yml)
-yml = re.sub(r"versionName:\s*1\.8\b", "versionName: 1.8.1-os56", yml)
+yml = re.sub(r"versionCode:\s*9\b", "versionCode: 12", yml)
+yml = re.sub(r"versionName:\s*1\.8\b", "versionName: 1.8.2-os56", yml)
 yml_path.write_text(yml, encoding="utf-8")
 
-print(f"Patched LauncherContract.smali ({field_count} fields), strings.xml, styles/colors, and apktool.yml successfully.")
+print(f"Patched LauncherContract ({field_count} fields), AGSL shader (3 sites), FramePool, LayerCapture, GenieSession ({tx_n} tx), strings, and apktool.yml successfully.")

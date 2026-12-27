@@ -35,6 +35,7 @@ python3 -c "import zipfile; z=zipfile.ZipFile('$BUILD/dex/os6.apk','w'); z.write
 apktool d -q -r -f -o "$BUILD/os6_smali" "$BUILD/dex/os6.apk"
 cp "$BUILD"/os6_smali/smali/io/github/genie/originos/Os6Contract*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/Os5Contract*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/GeniePerf*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/ForceStopLauncher*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AppLocale*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AuthorGitHub*.smali \
@@ -71,7 +72,7 @@ if [ ! -f "$KS" ]; then
     -dname "CN=OriginGenie-OS6" >/dev/null 2>&1
 fi
 
-OUT_APK="$DIST/OriginGenie-1.8.1-OS5-6-7.apk"
+OUT_APK="$DIST/OriginGenie-1.8.2-OS5-6-7.apk"
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --v4-signing-enabled false \
   --out "$OUT_APK" "$BUILD/aligned.apk"
 "$BT/apksigner" verify -v "$OUT_APK" | head -n 6
