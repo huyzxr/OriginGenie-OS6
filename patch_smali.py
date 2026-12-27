@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Applies minimal, verified smali & resource patches to OriginGenie-1.8 for OriginOS 6 support."""
+import os
 import pathlib
 import re
 import sys
@@ -273,17 +274,27 @@ assert ".method protected onDestroy(" not in s_src
 s_src = s_src + extra_methods
 settings_path.write_text(s_src, encoding="utf-8")
 
-# 1g. Add INTERNET permission to AndroidManifest.xml for real-time GitHub profile/avatar/release sync
+# 1g. Add INTERNET + REQUEST_INSTALL_PACKAGES permissions and UpdateFileProvider to AndroidManifest.xml
 manifest_path = apk_dir / "AndroidManifest.xml"
 mf = manifest_path.read_text(encoding="utf-8")
+perms = ""
 if "android.permission.INTERNET" not in mf:
+    perms += '<uses-permission android:name="android.permission.INTERNET"/>\n    '
+if "android.permission.REQUEST_INSTALL_PACKAGES" not in mf:
+    perms += '<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    '
+if perms:
     assert "<application " in mf
-    mf = mf.replace(
-        "<application ",
-        '<uses-permission android:name="android.permission.INTERNET"/>\n    <application ',
-        1,
+    mf = mf.replace("<application ", perms + "<application ", 1)
+if "io.github.genie.originos.UpdateFileProvider" not in mf:
+    assert "</application>" in mf
+    provider_xml = (
+        '        <provider android:authorities="io.github.genie.originos.updateprovider" '
+        'android:exported="false" android:grantUriPermissions="true" '
+        'android:name="io.github.genie.originos.UpdateFileProvider"/>\n'
+        '    </application>'
     )
-    manifest_path.write_text(mf, encoding="utf-8")
+    mf = mf.replace("    </application>", provider_xml, 1)
+manifest_path.write_text(mf, encoding="utf-8")
 
 # 1f. Patch HomePicture.smali so com.bbk.launcher2 registers the non-root force-stop receiver
 hp_path = apk_dir / "smali/io/github/genie/originos/HomePicture.smali"
@@ -716,6 +727,17 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="gh_role_port">OriginOS 5 &amp; 6 port</string>
     <string name="gh_role_orig">Original author · OS 7</string>
     <string name="gh_orig_repo_title">Original repository (OS 7)</string>
+    <string name="upd_title">Update available</string>
+    <string name="upd_install">Download &amp; install</string>
+    <string name="upd_install_now">Install now</string>
+    <string name="upd_downloading">Downloading… %1$d%% (%2$s / %3$s)</string>
+    <string name="upd_downloading_indet">Downloading… %1$s</string>
+    <string name="upd_perm_needed">Allow \"Install unknown apps\" for OriginGenie, then come back to install.</string>
+    <string name="upd_failed">Download failed: %1$s</string>
+    <string name="upd_cancel">Cancel</string>
+    <string name="upd_close">Close</string>
+    <string name="upd_no_notes">View full release notes on GitHub.</string>
+    <string name="upd_tap_hint">Tap to update</string>
 </resources>"""
 assert "</resources>" in strings
 strings = strings.replace(old_desc, new_desc, 1).replace("</resources>", extra_en, 1)
@@ -772,6 +794,17 @@ LOCALES = {
     <string name="gh_role_port">Port OriginOS 5 &amp; 6</string>
     <string name="gh_role_orig">Tác giả gốc · OS 7</string>
     <string name="gh_orig_repo_title">Kho gốc (OriginOS 7)</string>
+    <string name="upd_title">Có bản cập nhật mới</string>
+    <string name="upd_install">Tải và cài đặt</string>
+    <string name="upd_install_now">Cài đặt ngay</string>
+    <string name="upd_downloading">Đang tải… %1$d%% (%2$s / %3$s)</string>
+    <string name="upd_downloading_indet">Đang tải… %1$s</string>
+    <string name="upd_perm_needed">Hãy bật \"Cài đặt ứng dụng không xác định\" cho OriginGenie rồi quay lại để cài.</string>
+    <string name="upd_failed">Tải xuống thất bại: %1$s</string>
+    <string name="upd_cancel">Hủy</string>
+    <string name="upd_close">Đóng</string>
+    <string name="upd_no_notes">Xem ghi chú phát hành đầy đủ trên GitHub.</string>
+    <string name="upd_tap_hint">Nhấn để cập nhật</string>
 </resources>
 """,
     "values-ru": """<?xml version="1.0" encoding="utf-8"?>
@@ -824,6 +857,17 @@ LOCALES = {
     <string name="gh_role_port">Порт OriginOS 5 и 6</string>
     <string name="gh_role_orig">Автор оригинала · OS 7</string>
     <string name="gh_orig_repo_title">Оригинальный репо (OS 7)</string>
+    <string name="upd_title">Доступно обновление</string>
+    <string name="upd_install">Скачать и установить</string>
+    <string name="upd_install_now">Установить сейчас</string>
+    <string name="upd_downloading">Загрузка… %1$d%% (%2$s / %3$s)</string>
+    <string name="upd_downloading_indet">Загрузка… %1$s</string>
+    <string name="upd_perm_needed">Разрешите «Установку неизвестных приложений» для OriginGenie и вернитесь.</string>
+    <string name="upd_failed">Ошибка загрузки: %1$s</string>
+    <string name="upd_cancel">Отмена</string>
+    <string name="upd_close">Закрыть</string>
+    <string name="upd_no_notes">Полный список изменений доступен на GitHub.</string>
+    <string name="upd_tap_hint">Нажмите для обновления</string>
 </resources>
 """,
     "values-zh": """<?xml version="1.0" encoding="utf-8"?>
@@ -876,6 +920,17 @@ LOCALES = {
     <string name="gh_role_port">OriginOS 5 &amp; 6 移植</string>
     <string name="gh_role_orig">原作者 · OS 7</string>
     <string name="gh_orig_repo_title">原版仓库（OriginOS 7）</string>
+    <string name="upd_title">发现新版本</string>
+    <string name="upd_install">下载并安装</string>
+    <string name="upd_install_now">立即安装</string>
+    <string name="upd_downloading">正在下载… %1$d%%（%2$s / %3$s）</string>
+    <string name="upd_downloading_indet">正在下载… %1$s</string>
+    <string name="upd_perm_needed">请为 OriginGenie 开启“安装未知应用”权限，然后返回继续安装。</string>
+    <string name="upd_failed">下载失败：%1$s</string>
+    <string name="upd_cancel">取消</string>
+    <string name="upd_close">关闭</string>
+    <string name="upd_no_notes">请在 GitHub 查看完整更新日志。</string>
+    <string name="upd_tap_hint">点击立即更新</string>
 </resources>
 """,
     "values-zh-rTW": """<?xml version="1.0" encoding="utf-8"?>
@@ -928,6 +983,17 @@ LOCALES = {
     <string name="gh_role_port">OriginOS 5 &amp; 6 移植</string>
     <string name="gh_role_orig">原作者 · OS 7</string>
     <string name="gh_orig_repo_title">原版倉庫（OriginOS 7）</string>
+    <string name="upd_title">發現新版本</string>
+    <string name="upd_install">下載並安裝</string>
+    <string name="upd_install_now">立即安裝</string>
+    <string name="upd_downloading">正在下載… %1$d%%（%2$s / %3$s）</string>
+    <string name="upd_downloading_indet">正在下載… %1$s</string>
+    <string name="upd_perm_needed">請為 OriginGenie 開啟「安裝未知應用程式」權限，然後返回繼續安裝。</string>
+    <string name="upd_failed">下載失敗：%1$s</string>
+    <string name="upd_cancel">取消</string>
+    <string name="upd_close">關閉</string>
+    <string name="upd_no_notes">請在 GitHub 查看完整更新日誌。</string>
+    <string name="upd_tap_hint">點擊立即更新</string>
 </resources>
 """,
 }
@@ -964,6 +1030,17 @@ extra_pub = """    <public type="string" name="force_stop_launcher" id="0x7f0400
     <public type="string" name="gh_role_port" id="0x7f04002d" />
     <public type="string" name="gh_role_orig" id="0x7f04002e" />
     <public type="string" name="gh_orig_repo_title" id="0x7f04002f" />
+    <public type="string" name="upd_title" id="0x7f040030" />
+    <public type="string" name="upd_install" id="0x7f040031" />
+    <public type="string" name="upd_install_now" id="0x7f040032" />
+    <public type="string" name="upd_downloading" id="0x7f040033" />
+    <public type="string" name="upd_downloading_indet" id="0x7f040034" />
+    <public type="string" name="upd_perm_needed" id="0x7f040035" />
+    <public type="string" name="upd_failed" id="0x7f040036" />
+    <public type="string" name="upd_cancel" id="0x7f040037" />
+    <public type="string" name="upd_close" id="0x7f040038" />
+    <public type="string" name="upd_no_notes" id="0x7f040039" />
+    <public type="string" name="upd_tap_hint" id="0x7f04003a" />
 </resources>"""
 assert "</resources>" in pub
 public_path.write_text(pub.replace("</resources>", extra_pub, 1), encoding="utf-8")
@@ -983,10 +1060,12 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
         encoding="utf-8",
     )
 
-# 3. Bump version metadata cleanly
+# 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
+app_version = os.environ.get("APP_VERSION", "1.8.3-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10803").strip()
 yml = yml_path.read_text(encoding="utf-8")
-yml = re.sub(r"versionCode:\s*9\b", "versionCode: 12", yml)
-yml = re.sub(r"versionName:\s*1\.8\b", "versionName: 1.8.2-os56", yml)
+yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
+yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)
 yml_path.write_text(yml, encoding="utf-8")
 
-print(f"Patched LauncherContract ({field_count} fields), AGSL shader (3 sites), FramePool, LayerCapture, GenieSession ({tx_n} tx), strings, and apktool.yml successfully.")
+print(f"Patched LauncherContract ({field_count} fields), AGSL shader (3 sites), FramePool, LayerCapture, GenieSession ({tx_n} tx), strings, manifest, and apktool.yml ({app_version} / {app_version_code}) successfully.")

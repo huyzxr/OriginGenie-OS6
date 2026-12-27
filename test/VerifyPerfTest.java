@@ -12,6 +12,7 @@ public final class VerifyPerfTest {
         testLookaheadSeconds();
         testOs5Guards();
         testAuthorVersion();
+        testInAppUpdater();
         System.out.println("ALL_PERF_TESTS_PASSED");
     }
 
@@ -104,9 +105,36 @@ public final class VerifyPerfTest {
     }
 
     private static void testAuthorVersion() {
-        check(AuthorGitHub.isNewerVersion("v1.8.2", "1.8.1-os56"), "1.8.2 > 1.8.1-os56");
-        check(!AuthorGitHub.isNewerVersion("v1.8.2", "1.8.2-os56"), "1.8.2 == 1.8.2-os56");
-        check(!AuthorGitHub.isNewerVersion("v1.8.1", "1.8.2-os56"), "1.8.1 < 1.8.2-os56");
+        check(AuthorGitHub.isNewerVersion("v1.8.3", "1.8.2-os56"), "1.8.3 > 1.8.2-os56");
+        check(!AuthorGitHub.isNewerVersion("v1.8.3", "1.8.3-os56"), "1.8.3 == 1.8.3-os56");
+        check(!AuthorGitHub.isNewerVersion("v1.8.2", "1.8.3-os56"), "1.8.2 < 1.8.3-os56");
+    }
+
+    private static void testInAppUpdater() {
+        check(InAppUpdater.isAllowedDownloadUrl(
+                "https://github.com/huyzxr/OriginGenie-OS6/releases/download/v1.8.3/OriginGenie-1.8.3-OS5-6-7.apk"),
+                "github release url allowed");
+        check(InAppUpdater.isAllowedDownloadUrl(
+                "https://objects.githubusercontent.com/github-production-release-asset/123"),
+                "githubusercontent CDN allowed");
+        check(InAppUpdater.isAllowedDownloadUrl(
+                "https://release-assets.githubusercontent.com/github-production-release-asset/456"),
+                "release-assets CDN allowed");
+        check(!InAppUpdater.isAllowedDownloadUrl("http://github.com/a/b.apk"), "plain http rejected");
+        check(!InAppUpdater.isAllowedDownloadUrl("https://evil.example.com/github.com/a.apk"), "spoofed host rejected");
+        check(!InAppUpdater.isAllowedDownloadUrl("https://github.com.evil.org/a.apk"), "suffix spoof rejected");
+        check(!InAppUpdater.isAllowedDownloadUrl(null), "null url rejected");
+
+        check("OriginGenie-1.8.3.apk".equals(InAppUpdater.sanitizeFilename("OriginGenie-1.8.3.apk")), "clean name");
+        check("bad_name.apk".equals(InAppUpdater.sanitizeFilename("../../bad/name.apk").replaceAll("^_+","")), "traversal stripped");
+        check(!InAppUpdater.sanitizeFilename("../evil.apk").contains(".."), "no dotdot");
+        check("foo.apk".equals(InAppUpdater.sanitizeFilename("foo")), "apk suffix enforced");
+
+        String notes = InAppUpdater.cleanReleaseNotes("## Title\n- **Fast** `AGSL` [link](https://x.y)\n---\nEnglish");
+        check(notes.contains("Title") && notes.contains("• Fast AGSL link") && !notes.contains("English"),
+                "notes cleaned: " + notes);
+        check("2.33 MB".equals(InAppUpdater.formatBytes(2446958L)), "format MB");
+        check("512 KB".equals(InAppUpdater.formatBytes(512 * 1024L)), "format KB");
     }
 
     private static void check(boolean cond, String msg) {

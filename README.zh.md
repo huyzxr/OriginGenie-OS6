@@ -36,11 +36,11 @@
 | 🎛️ **4 套预设与详细微调** | 轻柔 / 标准 / 轻快 / 夸张一键切换，支持分别调节打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度与圆角，并带实时预览。 |
 | 🔄 **一键强行停止桌面** | 内置重启 `com.bbk.launcher2` 按钮，双层回退（Root `su` → 带发送方身份校验 `setShareIdentityEnabled(true)` 的有序广播通知桌面重启）并自动返回主屏幕。 |
 | 🌐 **内置 4 种语言** | **越南语 · 英语 · 简体/繁体中文 · 俄语** — 应用内一键切换，无需更改系统语言。 |
-| 👤 **作者与 GitHub 实时同步** | 通过 GitHub REST API（支持 `ETag` 与离线缓存）实时同步作者头像、简介、仓库星标和最新版本，有新版时自动显示 `新版` 徽章。 |
+| 👤 **GitHub 实时同步与应用内更新** | 通过 GitHub REST API（`ETag` + 离线缓存）实时同步双作者头像与最新版本，支持 `新版` 徽章与**应用内直接下载并安装 APK**，配合 **GitHub Actions** 推送 `v*` 标签自动构建发布。 |
 
 ## 📥 安装步骤
 
-1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.2-OS5-6-7.apk`** 并安装。
+1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.3-OS5-6-7.apk`** 并安装。
 2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（`com.bbk.launcher2`）。
 3. 打开 **OriginGenie**，选好预设后点击应用内的 **强行停止桌面** 即可立即生效。
 
@@ -50,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# 输出：dist/OriginGenie-1.8.2-OS5-6-7.apk
+# 输出：dist/OriginGenie-1.8.3-OS5-6-7.apk
 ```
 
 ## 👤 作者与致谢

@@ -36,7 +36,7 @@
 | 🎛️ **4 Presets &amp; Fine Sliders** | Subtle / Standard / Snappy / Dramatic presets plus per-direction Speed, Bend, Stretch, Lift, and Corner tuning with live preview. |
 | 🔄 **1-Tap Force Stop Launcher** | Built-in `com.bbk.launcher2` restart card with 2-tier fallback (Root `su` → identity-verified ordered broadcast `setShareIdentityEnabled(true)` to hooked launcher) and automatic return to Home. |
 | 🌐 **4 Built-In Languages** | **Vietnamese · English · Chinese (Simplified &amp; Traditional) · Russian** — instant in-app switcher without changing system locale. |
-| 👤 **Live Author &amp; GitHub Sync** | Real-time GitHub profile, avatar, repo stars, and latest release checker using `ETag` conditional requests, offline disk caching, and `NEW` update badge. |
+| 👤 **Live GitHub Sync &amp; In-App Updater** | Real-time GitHub avatars, stats, and latest release checker (`ETag` + offline cache), `NEW` badge, **one-tap in-app APK download &amp; install**, plus **GitHub Actions** auto-release on `v*` tags. |
 
 ## 🧩 Multi-Gen Port Architecture (`Os6Contract` + `Os5Contract`)
 
@@ -48,7 +48,7 @@ Each OriginOS generation uses a different `com.bbk.launcher2` transition structu
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-1.8.2-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+1. Download **`OriginGenie-1.8.3-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
 2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Launcher** (`com.bbk.launcher2`).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
@@ -60,7 +60,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-1.8.2-OS5-6-7.apk
+# Output: dist/OriginGenie-1.8.3-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits

@@ -36,7 +36,7 @@
 | 🎛️ **4 preset &amp; thanh trượt chi tiết** | Chọn nhanh **Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật** hoặc chỉnh riêng tốc độ, độ cong, độ kéo giãn, độ cao bật về và bo góc kèm bản xem trước trực tiếp. |
 | 🔄 **Buộc dừng launcher 1 chạm** | Nút buộc dừng `com.bbk.launcher2` tích hợp ngay trong app với cơ chế 2 lớp (Root `su` → Broadcast xác thực danh tính `setShareIdentityEnabled(true)` sang launcher đã hook), sau đó tự quay về màn hình chính. |
 | 🌐 **4 ngôn ngữ tích hợp** | **Tiếng Việt · English · 中文 (Giản thể &amp; Phồn thể) · Русский** — đổi trực tiếp trong app không cần đổi ngôn ngữ hệ thống. |
-| 👤 **Tác giả &amp; GitHub thời gian thực** | Hiển thị avatar, tiểu sử tác giả, số sao repo và bản phát hành mới nhất từ GitHub API (dùng `ETag`, cache ngoại tuyến, báo huy hiệu `MỚI` khi có bản cập nhật). |
+| 👤 **Tác giả, GitHub &amp; Cập nhật trong app** | Đồng bộ thời gian thực avatar, số sao và bản phát hành mới nhất từ GitHub API (`ETag` + cache ngoại tuyến), hiện huy hiệu `MỚI`, **tải và cài APK cập nhật trực tiếp ngay trong ứng dụng**; kèm **GitHub Actions** tự build &amp; phát hành mỗi khi push tag `v*`. |
 
 ## 🧩 Kiến trúc Port đa thế hệ (`Os6Contract` + `Os5Contract`)
 
@@ -48,7 +48,7 @@ Mỗi thế hệ OriginOS dùng cấu trúc chuyển cảnh và sơ đồ rối 
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-1.8.2-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-1.8.3-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **System Launcher** (`com.bbk.launcher2`).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -60,7 +60,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-1.8.2-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-1.8.3-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công

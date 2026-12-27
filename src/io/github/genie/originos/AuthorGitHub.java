@@ -91,6 +91,7 @@ public final class AuthorGitHub {
     private static final int STR_ROLE_PORT = 0x7f04002d;
     private static final int STR_ROLE_ORIG = 0x7f04002e;
     private static final int STR_ORIG_REPO = 0x7f04002f;
+    private static final int STR_UPD_TAP_HINT = 0x7f04003a;
 
     private static final WeakHashMap<Activity, AuthorGitHub> INSTANCES = new WeakHashMap<>();
 
@@ -161,7 +162,7 @@ public final class AuthorGitHub {
         this.palette = new Palette(activity);
         this.prefs = activity.getSharedPreferences("github_sync", Activity.MODE_PRIVATE);
 
-        String ver = "1.8.2-os56";
+        String ver = "1.8.3-os56";
         try {
             String vn = activity.getPackageManager()
                     .getPackageInfo(activity.getPackageName(), 0).versionName;
@@ -201,6 +202,7 @@ public final class AuthorGitHub {
 
     /** Called from SettingsActivity.onStart(). */
     public static void onStart(Activity act) {
+        InAppUpdater.resumePendingInstallIfPermitted(act);
         AuthorGitHub inst = INSTANCES.get(act);
         if (inst != null) inst.start();
     }
@@ -564,9 +566,21 @@ public final class AuthorGitHub {
         }
 
         row.addView(label("›", 22f, palette.getQuiet(), false));
-        row.setOnClickListener(v -> openUrl(url));
+        row.setOnClickListener(v -> {
+            if (withReleaseBadge && hasDirectApkUpdate()) {
+                InAppUpdater.showDialog(activity, palette, releaseJson, installedVersion);
+            } else {
+                openUrl(url);
+            }
+        });
         card.addView(row);
         return sub;
+    }
+
+    private boolean hasDirectApkUpdate() {
+        if (releaseJson == null || !releaseJson.has("tag_name")) return false;
+        String tag = releaseJson.optString("tag_name", "");
+        return isNewerVersion(tag, installedVersion) && InAppUpdater.findApkAsset(releaseJson) != null;
     }
 
     private void render() {
@@ -580,10 +594,14 @@ public final class AuthorGitHub {
         if (releaseJson != null && releaseJson.has("tag_name")) {
             String tag = releaseJson.optString("tag_name", "");
             String date = formatShortDate(releaseJson.optString("published_at", ""));
+            boolean newer = isNewerVersion(tag, installedVersion);
             String line = activity.getString(STR_RELEASE_LINE, tag, date, installedVersion)
                     .replace(" ·  · ", " · ");
+            if (newer && InAppUpdater.findApkAsset(releaseJson) != null) {
+                line = line + " · " + activity.getString(STR_UPD_TAP_HINT);
+            }
             vRelSub.setText(line);
-            vRelBadge.setVisibility(isNewerVersion(tag, installedVersion) ? View.VISIBLE : View.GONE);
+            vRelBadge.setVisibility(newer ? View.VISIBLE : View.GONE);
         } else {
             vRelSub.setText(releaseJson == null
                     ? activity.getString(STR_LOADING)
