@@ -11,6 +11,8 @@ public final class VerifyPerfTest {
         testShouldRecapture();
         testLookaheadSeconds();
         testOs5Guards();
+        testGlobalTargetSelection();
+        testGlobalRomDetection();
         testAuthorVersion();
         testInAppUpdater();
         System.out.println("ALL_PERF_TESTS_PASSED");
@@ -102,6 +104,55 @@ public final class VerifyPerfTest {
         approx(Os5Contract.sanitizeUnit(Float.POSITIVE_INFINITY, 1.0f), 1.0, 1e-6, "inf alpha");
         approx(Os5Contract.sanitizeUnit(1.5f, 1.0f), 1.0, 1e-6, "alpha clamp hi");
         approx(Os5Contract.sanitizeUnit(-0.2f, 1.0f), 0.0, 1e-6, "alpha clamp lo");
+    }
+
+    private static void testGlobalTargetSelection() {
+        // Single standard app target
+        check(Os5Contract.selectTargetIndex(
+                new int[]{1}, new int[]{0}, new boolean[]{true}, true) == 0, "single app");
+        // Home + app
+        check(Os5Contract.selectTargetIndex(
+                new int[]{2, 1}, new int[]{1, 0}, new boolean[]{true, true}, true) == 1, "home+app");
+        // Global FuntouchOS 15 unfilteredApps: app + wallpaper(act=0,mode=2) + statusbar(mode=3) + navbar(mode=5)
+        check(Os5Contract.selectTargetIndex(
+                new int[]{1, 0, 0, 0}, new int[]{1, 2, 3, 5}, new boolean[]{true, true, true, true}, false) == 0,
+                "unfilteredApps wallpaper/bars ignored");
+        // Standard app + undefined overlay with mode=1 -> standard app wins
+        check(Os5Contract.selectTargetIndex(
+                new int[]{0, 1}, new int[]{1, 1}, new boolean[]{true, true}, false) == 1,
+                "standard beats undefined");
+        // Both closing app (mode=1) and opening app (mode=0) -> pick active direction
+        check(Os5Contract.selectTargetIndex(
+                new int[]{1, 1}, new int[]{1, 0}, new boolean[]{true, true}, true) == 1,
+                "opening mode selected");
+        check(Os5Contract.selectTargetIndex(
+                new int[]{1, 1}, new int[]{1, 0}, new boolean[]{true, true}, false) == 0,
+                "closing mode selected");
+        // True split-screen: 2 standard apps with same active mode -> reject (-1)
+        check(Os5Contract.selectTargetIndex(
+                new int[]{1, 1}, new int[]{0, 0}, new boolean[]{true, true}, true) == -1,
+                "split screen rejected");
+        // App + split fake task -> fake task ignored
+        check(Os5Contract.selectTargetIndex(
+                new int[]{1, 1}, new int[]{0, 0}, new boolean[]{true, false}, true) == 0,
+                "split fake task ignored");
+        // Legacy single undefined app when no standard target present
+        check(Os5Contract.selectTargetIndex(
+                new int[]{2, 0}, new int[]{1, 0}, new boolean[]{true, true}, true) == 1,
+                "fallback undefined single app");
+    }
+
+    private static void testGlobalRomDetection() {
+        check(Os6Contract.parseGlobalProp("yes"), "overseas=yes -> Global");
+        check(Os6Contract.parseGlobalProp("YES"), "overseas=YES -> Global");
+        check(Os6Contract.parseGlobalProp("true"), "overseas=true -> Global");
+        check(Os6Contract.parseGlobalProp("1"), "overseas=1 -> Global");
+        check(!Os6Contract.parseGlobalProp("no"), "overseas=no -> CN");
+        check(!Os6Contract.parseGlobalProp("NO"), "overseas=NO -> CN");
+        check(!Os6Contract.parseGlobalProp("false"), "overseas=false -> CN");
+        check(!Os6Contract.parseGlobalProp("0"), "overseas=0 -> CN");
+        check(!Os6Contract.parseGlobalProp(""), "empty -> CN");
+        check(!Os6Contract.parseGlobalProp(null), "null -> CN");
     }
 
     private static void testAuthorVersion() {

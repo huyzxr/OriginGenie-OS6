@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**Hiệu ứng mở/đóng ứng dụng dạng Genie mượt mà của OriginOS 7 — port hoàn chỉnh lên OriginOS 5 &amp; 6**
+**Hiệu ứng mở/đóng ứng dụng dạng Genie mượt mà — tự động nhận diện cả ROM Nội địa (OriginOS 5/6/7) &amp; ROM Quốc tế (FuntouchOS 15 / OriginOS Global)**
 
 🌐 **Tiếng Việt** · [English](README.en.md) · [简体中文](README.zh.md) · [Русский](README.ru.md)
 
@@ -12,7 +12,7 @@
 [![Lượt tải](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=L%C6%B0%E1%BB%A3t%20t%E1%BA%A3i)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![Giấy phép](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=Gi%E1%BA%A5y%20ph%C3%A9p)](LICENSE)
 <br>
-![OriginOS](https://img.shields.io/badge/OriginOS-5%20%C2%B7%206%20%C2%B7%207-34C759?style=flat-square&logo=android&logoColor=white)
+![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%2015%2B-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-System%20Launcher-FF9500?style=flat-square)
 ![Ngôn ngữ](https://img.shields.io/badge/Ng%C3%B4n%20ng%E1%BB%AF-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,15 +22,15 @@
 
 ---
 
-**OriginGenie OS6** là bản port đa thế hệ và nâng cấp từ module LSPosed **OriginGenie 1.8** (tác giả gốc `@proshiv85-byte`, vốn dành cho OriginOS 7) để hoạt động mượt mà trên cả **OriginOS 5, OriginOS 6 và OriginOS 7** của các thiết bị vivo / iQOO — chỉ với **1 file APK duy nhất**, bổ sung nút buộc dừng launcher, giao diện 4 ngôn ngữ và 2 thẻ Tác giả / GitHub đồng bộ thời gian thực.
+**OriginGenie OS6** là bản port đa thế hệ &amp; đa vùng ROM từ module LSPosed **OriginGenie 1.8** (tác giả gốc `@proshiv85-byte`, vốn dành cho OriginOS 7) để hoạt động tự động và mượt mà trên cả **ROM Nội địa Trung Quốc (OriginOS 5, 6, 7)** lẫn **ROM Quốc tế (FuntouchOS 15 &amp; OriginOS Global)** của thiết bị vivo / iQOO — chỉ với **1 file APK duy nhất**, tích hợp nút buộc dừng launcher, 4 ngôn ngữ, tải SmoothOrigin và cập nhật trực tiếp trong app.
 
-> 📱 Đã kiểm chứng trên cả **OriginOS 6** (`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo) và **OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
+> 📱 Đã kiểm chứng trên cả **OriginOS 6 Nội địa** (`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo) và **FuntouchOS 15 Quốc tế / OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
 
 ## ✨ Tính năng nổi bật
 
 | | |
 | :--- | :--- |
-| 🪄 **Tương thích OriginOS 5, 6 &amp; 7** | Tự động nhận diện 3 thế hệ launcher: giữ nguyên OriginOS 7, hỗ trợ OriginOS 6 (`Os6Contract` — fast path `16.0.0.811` + tự dò cấu trúc), và hỗ trợ OriginOS 5 (`Os5Contract` — fast path `15.0.1.690` + tự dò cấu trúc). |
+| 🌏 **Tự động hook ROM Nội địa &amp; Quốc tế (v1.8.5)** | Một APK duy nhất tự nhận diện vùng ROM (`ro.vivo.product.overseas`) và engine của `com.bbk.launcher2`: máy Nội địa (OriginOS 5/6/7) tự hook nhánh Nội địa, máy Quốc tế (FuntouchOS 15 `15.0.1.690` &amp; OriginOS Global) tự hook nhánh Quốc tế kèm bộ lọc target `unfilteredApps` chính xác. |
 | 🌊 **Hiệu ứng Genie mượt mà** | Biến dạng cửa sổ theo đường cong Bézier khi mở/đóng ứng dụng, hỗ trợ đảo chiều mượt khi vuốt ngắt quãng giữa chừng. |
 | 🚀 **Smooth Engine v1.8.2 (Không giảm chất lượng)** | Shader AGSL thích ứng theo từng dòng quét (giảm tải GPU 4–8× khi cửa sổ lớn, giữ nguyên khử răng cưa 8-tap ở cổ Genie), truyền `SyncFence` không chặn CPU, giữ ấm `HardwareBuffer` 45s, tự động thích ứng tần số quét 60/90/120/144Hz/LTPO và dọn sạch `Bitmap`/`Transaction`. |
 | 🎛️ **4 preset &amp; thanh trượt chi tiết** | Chọn nhanh **Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật** hoặc chỉnh riêng tốc độ, độ cong, độ kéo giãn, độ cao bật về và bo góc kèm bản xem trước trực tiếp. |
@@ -38,17 +38,17 @@
 | 🌐 **4 ngôn ngữ tích hợp** | **Tiếng Việt · English · 中文 (Giản thể &amp; Phồn thể) · Русский** — đổi trực tiếp trong app không cần đổi ngôn ngữ hệ thống. |
 | 👤 **Tác giả, GitHub &amp; Cập nhật trong app** | Đồng bộ thời gian thực avatar, số sao và bản phát hành mới nhất từ GitHub API (`ETag` + cache ngoại tuyến), hiện huy hiệu `MỚI`, **tải và cài APK cập nhật trực tiếp ngay trong ứng dụng**; kèm **GitHub Actions** tự build &amp; phát hành mỗi khi push tag `v*`. |
 
-## 🧩 Kiến trúc Port đa thế hệ (`Os6Contract` + `Os5Contract`)
+## 🧩 Kiến trúc Tự động Hook Đa ROM (`Os6Contract` + `Os5Contract`)
 
-Mỗi thế hệ OriginOS dùng cấu trúc chuyển cảnh và sơ đồ rối mã `com.bbk.launcher2` khác nhau. Module tự phân giải an toàn theo 3 nhánh:
+Cả ROM Nội địa Trung Quốc và ROM Quốc tế của vivo/iQOO đều chạy cùng gói `com.bbk.launcher2`, nhưng khác engine chuyển cảnh và sơ đồ rối mã R8. Module tự phân giải an toàn theo 3 nhánh không cần bật tay:
 
-1. **OriginOS 7 nguyên bản**: kiểm tra chữ ký gốc `u.m.m(Object):int`; nếu khớp sẽ giữ nguyên 100% logic gốc.
-2. **OriginOS 6 (`Os6Contract.java`)**: ánh xạ nhanh đã kiểm chứng 51/51 ký hiệu trên `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j`) + tự dò cấu trúc từ `apptransition.sfanim.*` cho các bản OS 6 khác.
-3. **OriginOS 5 (`Os5Contract.java`)**: bộ chuyển đổi riêng cho `com.bbk.launcher2.quickstepAppTransition.remote.*` (đã kiểm chứng trên `15.0.1.690`: `remote.b`, `j$c`, `LauncherAppTransition`, mảng `mSpringParams[24]`, `IconController`) + tự dò cấu trúc cho các bản OS 5 khác.
+1. **OriginOS 7 Nội địa (nguyên bản)**: kiểm tra đầy đủ chữ ký `WindowVTransition`, `u.j` và `u.m.m(Object):int`; nếu khớp giữ nguyên 100% logic gốc.
+2. **OriginOS 6 Nội địa &amp; Quốc tế (`Os6Contract.java`)**: ánh xạ nhanh 51/51 ký hiệu trên `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j`) + bộ tự dò cấu trúc phổ quát qua `apptransition.sfanim.*` (tự xử lý cả khi R8 đổi tên lớp/trường trên các bản Global `16.x`).
+3. **FuntouchOS 15 Quốc tế &amp; OriginOS 5 (`Os5Contract.java`)**: bộ chuyển đổi riêng cho `com.bbk.launcher2.quickstepAppTransition.remote.*` (đã kiểm chứng trên bản Quốc tế `15.0.1.690`: `remote.b`, `j$c`, `LauncherAppTransition`, mảng `mSpringParams[24]`, lọc target `unfilteredApps` bỏ qua wallpaper/status bar/nav bar/split fake task, `IconController` an toàn đa luồng) + tự dò cấu trúc cho các build `15.x` khác.
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-1.8.4-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-1.8.5-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **System Launcher** (`com.bbk.launcher2`).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -60,7 +60,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-1.8.4-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-1.8.5-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công

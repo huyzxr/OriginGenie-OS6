@@ -7,7 +7,9 @@ import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Binder;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Parcel;
 import android.view.SurfaceControl;
 import android.view.View;
@@ -30,19 +32,19 @@ import kotlin.Unit;
 import kotlin.jvm.functions.Function0;
 
 /**
- * OriginOS 5 launcher contract resolver & runtime adapter for OriginGenie.
+ * Global FuntouchOS 15 & China OriginOS 5 launcher contract resolver & runtime adapter.
  *
- * Targets com.bbk.launcher2 on OriginOS 5 (verified on 15.0.1.690, Android 15 / SDK 35),
+ * Targets com.bbk.launcher2 on Android 15 (verified on Global/FuntouchOS 15.0.1.690, SDK 35),
  * where the SurfaceFlinger remote transition bridge lives under
  * com.bbk.launcher2.quickstepAppTransition.remote.* and uses flat LauncherAppTransition
  * fields + a 24-float mSpringParams array instead of OriginOS 6/7's apptransition.sfanim.*
  * object graph.
  *
  * Resolution strategy:
- *   1. Fast path for verified OriginOS 5 builds (15.0.1.690: bridge=remote.b, callback=remote.j$c).
- *   2. Dynamic structural discovery anchored on unobfuscated Transition, LauncherAppTransition,
- *      IconController, and Launcher classes so other OriginOS 5 launcher builds work even when R8
- *      renames obfuscated classes/methods.
+ *   1. Fast path for verified builds (15.0.1.690: bridge=remote.b, callback=remote.j$c).
+ *   2. Universal structural auto-discovery anchored on unobfuscated Transition,
+ *      LauncherAppTransition, IconController, and Launcher classes so other Global/CN 15.x
+ *      builds work even when R8 renames obfuscated classes, methods, or fields.
  */
 public final class Os5Contract {
 
@@ -82,10 +84,16 @@ public final class Os5Contract {
         Field animDelayTime;   // long[2] mAnimDelayTime (optional)
         Field closeAlphaRatio; // float closeappAlphaStartRatio (optional)
 
+        // Optional RemoteAnimationTargetCompat fields for robust Global/unfilteredApps filtering
+        Field targetMode;         // int mode (0=OPENING, 1=CLOSING, 2=WALLPAPER, 3..6=bars)
+        Field targetSplitFake;    // boolean isSplitFakeTask
+        Field targetSourceBounds; // Rect sourceContainerBounds
+
         // Launcher root surface access
-        Method getLauncher;     // static Launcher.U0()
-        Method getDragLayer;    // Launcher.G0() (optional; falls back to DecorView)
-        Method getViewRootImpl; // View.getViewRootImpl()
+        Method getLauncher;         // static Launcher.U0()
+        Field launcherStaticField;  // fallback static Launcher field (e.g. Launcher.A1)
+        Method getDragLayer;        // Launcher.G0() (optional; falls back to DecorView)
+        Method getViewRootImpl;     // View.getViewRootImpl()
         volatile Method viewRootGetSurfaceControl;
 
         // IconController access (optional)
@@ -97,15 +105,18 @@ public final class Os5Contract {
         Field iconContent;            // IconInfo.content (Bitmap)
         Field iconIsViewFound;        // IconInfo.isViewFound (optional)
         volatile View fallbackIconView;
+        volatile boolean fallbackViewScheduled;
     }
 
     private Os5Contract() {}
 
     /**
-     * Resolves an OriginOS 5 launcher contract. Called by Os6Contract.resolve() when neither
-     * OriginOS 7 nor OriginOS 6 apptransition.sfanim.* classes are present.
+     * Resolves a Global FuntouchOS 15 / OriginOS 5 launcher contract. Called by
+     * Os6Contract.resolve() when neither OriginOS 7 nor OriginOS 6 apptransition.sfanim.*
+     * classes are present.
      */
     static boolean resolve(LauncherContract c, ClassLoader loader) throws ReflectiveOperationException {
+        String rom = Os6Contract.describeRom();
         Class<?> transition = type(loader, TRANSITION);
         Class<?> launcherApp = type(loader, LAUNCHER_APP_TRANSITION);
 
@@ -119,7 +130,8 @@ public final class Os5Contract {
             fillFast(c, loader, state);
             usedFast = true;
         } catch (ReflectiveOperationException | IllegalStateException | LinkageError miss) {
-            Log.INSTANCE.i("OriginOS 5 fast path skipped (" + miss.getMessage() + "), trying dynamic discovery");
+            Log.INSTANCE.i("Global/OS 5 fast path skipped [" + rom + "] ("
+                    + miss.getMessage() + "), trying dynamic discovery");
             fillDynamic(c, loader, state);
             usedFast = false;
         }
@@ -127,7 +139,7 @@ public final class Os5Contract {
         fillCommon(c, loader, state);
         register(c, state);
 
-        Log.INSTANCE.i("OriginOS 5 launcher contract matched ("
+        Log.INSTANCE.i("Global/OriginOS 5 launcher contract matched [" + rom + "] ("
                 + (usedFast ? "fast path" : "dynamic: bridge=" + c.bridge.getName())
                 + ", icons=" + (state.iconContent != null) + ")");
         return true;
@@ -159,7 +171,7 @@ public final class Os5Contract {
         return STATES.get(c);
     }
 
-    // ---- Fast path for verified OriginOS 5 com.bbk.launcher2 (15.0.1.690) ----
+    // ---- Fast path for verified Global FuntouchOS 15 / OriginOS 5 com.bbk.launcher2 (15.0.1.690) ----
 
     private static void fillFast(LauncherContract c, ClassLoader loader, State s)
             throws ReflectiveOperationException {
@@ -203,16 +215,14 @@ public final class Os5Contract {
         s.closeAlphaRatio = field(s.launcherAppClass, "G", float.class);
     }
 
-    // ---- Dynamic structural auto-discovery for other OriginOS 5 builds ----
+    // ---- Dynamic structural auto-discovery for other Global FuntouchOS 15 / OriginOS 5 builds ----
 
     private static void fillDynamic(LauncherContract c, ClassLoader loader, State s)
             throws ReflectiveOperationException {
-        // 1. Find AnimationServer bridge class in com.bbk.launcher2.quickstepAppTransition.remote.{a..z}
+        // 1. Find AnimationServer bridge class in com.bbk.launcher2.quickstepAppTransition.remote.*
         Class<?> bridge = null;
         Method startMethod = null;
-        for (char ch = 'a'; ch <= 'z'; ch++) {
-            Class<?> cand = tryType(loader, REMOTE_PKG + "." + ch);
-            if (cand == null) continue;
+        for (Class<?> cand : scanRemotePackage(loader)) {
             Method m = findStaticBySig(cand, int.class, s.launcherAppClass);
             if (m != null && findStaticBySig(cand, float.class, int.class) != null
                     && findStaticBySig(cand, ArrayList.class, int.class) != null) {
@@ -222,7 +232,7 @@ public final class Os5Contract {
             }
         }
         if (bridge == null || startMethod == null) {
-            throw new IllegalStateException("OriginOS 5 animation bridge not found");
+            throw new IllegalStateException("Global/OriginOS 5 animation bridge not found");
         }
         c.bridge = bridge;
         c.starts = Collections.singletonList(startMethod);
@@ -230,7 +240,7 @@ public final class Os5Contract {
         // cancel(int):void — R8 orders cancel() before setVersion() alphabetically
         List<Method> intVoidMethods = findAllStaticBySig(bridge, void.class, int.class);
         if (intVoidMethods.isEmpty()) {
-            throw new IllegalStateException("OriginOS 5 cancel(int) not found");
+            throw new IllegalStateException("Global/OriginOS 5 cancel(int) not found");
         }
         Collections.sort(intVoidMethods, Comparator.comparing(Method::getName));
         c.cancel = intVoidMethods.get(0);
@@ -247,33 +257,10 @@ public final class Os5Contract {
         c.shift = requireStaticBySig(bridge, "shift", void.class, int.class, float.class, float.class);
         c.opacity = requireStaticBySig(bridge, "opacity", void.class, int.class, float.class);
 
-        // 2. Find Binder callback class (3 Runnable fields + onTransact)
-        Method cb = null;
-        outer:
-        for (char a = 'a'; a <= 'z'; a++) {
-            for (char b = 'a'; b <= 'z'; b++) {
-                Class<?> cand = tryType(loader, REMOTE_PKG + "." + a + "$" + b);
-                if (cand == null || !Binder.class.isAssignableFrom(cand)) continue;
-                int runnables = 0;
-                for (Field f : cand.getDeclaredFields()) {
-                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == Runnable.class) {
-                        runnables++;
-                    }
-                }
-                if (runnables >= 2) {
-                    try {
-                        Method onTransact = cand.getDeclaredMethod("onTransact",
-                                int.class, Parcel.class, Parcel.class, int.class);
-                        onTransact.setAccessible(true);
-                        cb = onTransact;
-                        break outer;
-                    } catch (NoSuchMethodException ignored) {
-                    }
-                }
-            }
-        }
+        // 2. Find Binder callback class (2+ Runnable fields + onTransact)
+        Method cb = findRemoteCallback(loader);
         if (cb == null) {
-            throw new IllegalStateException("OriginOS 5 Binder callback not found");
+            throw new IllegalStateException("Global/OriginOS 5 Binder callback not found");
         }
         c.callback = cb;
 
@@ -293,7 +280,7 @@ public final class Os5Contract {
 
         List<Field> boolFields = instanceFieldsOfType(s.launcherAppClass, boolean.class);
         if (boolFields.isEmpty()) {
-            throw new IllegalStateException("OriginOS 5 isShowIcon field not found");
+            throw new IllegalStateException("Global/OriginOS 5 isShowIcon field not found");
         }
         // R8 names fields i..z then A..Z in declaration order; lowercase comes before uppercase
         s.isShowIcon = boolFields.get(0);
@@ -303,24 +290,91 @@ public final class Os5Contract {
 
         List<Field> rectFields = instanceFieldsOfType(s.launcherAppClass, RectF.class);
         if (rectFields.size() < 2) {
-            throw new IllegalStateException("OriginOS 5 startRect/targetRect fields not found");
+            throw new IllegalStateException("Global/OriginOS 5 startRect/targetRect fields not found");
         }
         s.startRect = rectFields.get(0);
         s.targetRect = rectFields.get(1);
 
-        // Float fields in R8 order:
-        // [0..4] badge floats (l,m,n,o,p), [5..6] padding (t,u), [7] scale (v),
-        // [8] startRadius (A), [9] targetRadius (B), [10] startAlpha (C), [11] targetAlpha (D),
-        // [12] closeAlphaRatio (G), [13] openAlphaRatio (H)
+        // Float fields in R8 order end with the 6 animation geometry/alpha parameters:
+        //   [n-6] startRadius (A), [n-5] targetRadius (B), [n-4] startAlpha (C),
+        //   [n-3] targetAlpha (D), [n-2] closeAlphaRatio (G), [n-1] openAlphaRatio (H)
+        // Anchoring from the end matches 15.0.1.690 (n=14 -> [8,9,10,12]) and survives badge-field changes.
         List<Field> floatFields = instanceFieldsOfType(s.launcherAppClass, float.class);
-        if (floatFields.size() < 12) {
-            throw new IllegalStateException("OriginOS 5 radius/alpha float fields not found: " + floatFields.size());
+        int fn = floatFields.size();
+        if (fn < 6) {
+            throw new IllegalStateException("Global/OriginOS 5 radius/alpha float fields not found: " + fn);
         }
-        s.startRadius = floatFields.get(8);
-        s.targetRadius = floatFields.get(9);
-        s.startAlpha = floatFields.get(10);
-        if (floatFields.size() >= 13) {
-            s.closeAlphaRatio = floatFields.get(12);
+        s.startRadius = floatFields.get(fn - 6);
+        s.targetRadius = floatFields.get(fn - 5);
+        s.startAlpha = floatFields.get(fn - 4);
+        s.closeAlphaRatio = floatFields.get(fn - 2);
+    }
+
+    private static List<Class<?>> scanRemotePackage(ClassLoader loader) {
+        List<Class<?>> out = new ArrayList<>();
+        Class<?> plain = tryType(loader, REMOTE_PKG + ".AnimationServer");
+        if (plain != null) out.add(plain);
+        for (char c = 'a'; c <= 'z'; c++) {
+            Class<?> cls = tryType(loader, REMOTE_PKG + "." + c);
+            if (cls != null) out.add(cls);
+        }
+        for (char c = 'a'; c <= 'z'; c++) {
+            for (char d = '0'; d <= '9'; d++) {
+                Class<?> cls = tryType(loader, REMOTE_PKG + "." + c + d);
+                if (cls != null) out.add(cls);
+            }
+        }
+        for (char c = 'a'; c <= 'z'; c++) {
+            for (char d = 'a'; d <= 'z'; d++) {
+                Class<?> cls = tryType(loader, REMOTE_PKG + "." + c + d);
+                if (cls != null) out.add(cls);
+            }
+        }
+        return out;
+    }
+
+    private static Method findRemoteCallback(ClassLoader loader) {
+        // Check unobfuscated RemoteTransitionManager inner classes first
+        for (String outer : new String[]{"RemoteTransitionManager", "AnimationCallback"}) {
+            Class<?> outerCls = tryType(loader, REMOTE_PKG + "." + outer);
+            if (outerCls != null) {
+                Method m = checkBinderCallback(outerCls);
+                if (m != null) return m;
+                for (Class<?> inner : outerCls.getDeclaredClasses()) {
+                    Method im = checkBinderCallback(inner);
+                    if (im != null) return im;
+                }
+            }
+        }
+        for (char a = 'a'; a <= 'z'; a++) {
+            for (char b = 'a'; b <= 'z'; b++) {
+                Method m = checkBinderCallback(tryType(loader, REMOTE_PKG + "." + a + "$" + b));
+                if (m != null) return m;
+            }
+            for (char d = '1'; d <= '9'; d++) {
+                Method m = checkBinderCallback(tryType(loader, REMOTE_PKG + "." + a + "$" + d));
+                if (m != null) return m;
+            }
+        }
+        return null;
+    }
+
+    private static Method checkBinderCallback(Class<?> cand) {
+        if (cand == null || !Binder.class.isAssignableFrom(cand)) return null;
+        int runnables = 0;
+        for (Field f : cand.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == Runnable.class) {
+                runnables++;
+            }
+        }
+        if (runnables < 2) return null;
+        try {
+            Method onTransact = cand.getDeclaredMethod("onTransact",
+                    int.class, Parcel.class, Parcel.class, int.class);
+            onTransact.setAccessible(true);
+            return onTransact;
+        } catch (NoSuchMethodException ignored) {
+            return null;
         }
     }
 
@@ -337,6 +391,11 @@ public final class Os5Contract {
         c.wrap = c.wrapper.getConstructor(SurfaceControl.class);
         c.wrap.setAccessible(true);
 
+        // Optional Global/OS 5 target metadata for accurate filtering of unfilteredApps arrays
+        s.targetMode = optionalField(c.target, "mode", int.class);
+        s.targetSplitFake = optionalField(c.target, "isSplitFakeTask", boolean.class);
+        s.targetSourceBounds = optionalField(c.target, "sourceContainerBounds", Rect.class);
+
         // Never matched by RemoteAnimationTargetCompat in LauncherContract.redirect()
         c.placeholder = Void.class;
         c.placements = resolvePlacements();
@@ -348,6 +407,7 @@ public final class Os5Contract {
         // Launcher root SurfaceControl access
         Class<?> launcherClass = type(loader, LAUNCHER_CLASS);
         s.getLauncher = findLauncherGetter(launcherClass);
+        s.launcherStaticField = findStaticFieldOfType(launcherClass, launcherClass);
         Class<?> dragLayerClass = tryType(loader, DRAG_LAYER_CLASS);
         if (dragLayerClass != null) {
             s.getDragLayer = findDragLayerGetter(launcherClass, dragLayerClass);
@@ -371,7 +431,7 @@ public final class Os5Contract {
             s.iconContent = field(info, "content", Bitmap.class);
             s.iconIsViewFound = optionalField(info, "isViewFound", boolean.class);
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 IconController unavailable, icons won't warp", t);
+            Log.INSTANCE.e("Global/OriginOS 5 IconController unavailable, icons won't warp", t);
             s.iconContent = null;
         }
     }
@@ -391,6 +451,16 @@ public final class Os5Contract {
                     && m.getReturnType() == launcherClass) {
                 m.setAccessible(true);
                 return m;
+            }
+        }
+        return null;
+    }
+
+    private static Field findStaticFieldOfType(Class<?> owner, Class<?> type) {
+        for (Field f : owner.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers()) && f.getType() == type) {
+                f.setAccessible(true);
+                return f;
             }
         }
         return null;
@@ -457,7 +527,7 @@ public final class Os5Contract {
             }
             return new LauncherContract.Launch(from, to, fromRadius, toRadius, fromAlpha, leg.paced(speed));
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 launch read failed", t);
+            Log.INSTANCE.e("Global/OriginOS 5 launch read failed", t);
             return null;
         }
     }
@@ -477,7 +547,7 @@ public final class Os5Contract {
                 return paceSpringArray(sp, delays, speed);
             }
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 pace failed", t);
+            Log.INSTANCE.e("Global/OriginOS 5 pace failed", t);
         }
         return NOOP;
     }
@@ -557,7 +627,7 @@ public final class Os5Contract {
     }
 
     public static void delayReversalIcon(LauncherContract c, Object data) {
-        // OriginOS 5 reversal carries flat springParams[] without a separate iconStart ratio.
+        // Global/OriginOS 5 reversal carries flat springParams[] without a separate iconStart ratio.
     }
 
     public static Function0<Unit> holdIcon(LauncherContract c, Object source) {
@@ -587,7 +657,7 @@ public final class Os5Contract {
                 return Unit.INSTANCE;
             };
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 holdIcon failed", t);
+            Log.INSTANCE.e("Global/OriginOS 5 holdIcon failed", t);
             return NOOP;
         }
     }
@@ -608,11 +678,17 @@ public final class Os5Contract {
 
     public static SurfaceControl launcherSurface(LauncherContract c) {
         State s = stateOf(c);
-        if (s == null || s.getLauncher == null || s.getViewRootImpl == null) {
+        if (s == null || s.getViewRootImpl == null) {
             return null;
         }
         try {
-            Object launcher = s.getLauncher.invoke(null);
+            Object launcher = null;
+            if (s.getLauncher != null) {
+                launcher = s.getLauncher.invoke(null);
+            }
+            if (launcher == null && s.launcherStaticField != null) {
+                launcher = s.launcherStaticField.get(null);
+            }
             if (launcher == null) return null;
 
             View rootView = null;
@@ -640,7 +716,7 @@ public final class Os5Contract {
             SurfaceControl sc = (SurfaceControl) getSc.invoke(viewRoot);
             return (sc != null && sc.isValid()) ? sc : null;
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 launcherSurface failed", t);
+            Log.INSTANCE.e("Global/OriginOS 5 launcherSurface failed", t);
             return null;
         }
     }
@@ -673,44 +749,72 @@ public final class Os5Contract {
             } else {
                 view = s.fallbackIconView;
                 if (view == null) {
-                    Context ctx = (Context) s.iconControllerContext.get(ctrl);
+                    final Context ctx = (Context) s.iconControllerContext.get(ctrl);
                     if (ctx != null) {
-                        view = new View(ctx);
-                        s.fallbackIconView = view;
+                        view = createFallbackViewSafely(s, ctx);
                     }
                 }
             }
             if (view == null) return null;
             return new FlyingIcon(bmp, null, view);
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 flyingIcon unavailable", t);
+            Log.INSTANCE.e("Global/OriginOS 5 flyingIcon unavailable", t);
+            return null;
+        }
+    }
+
+    private static View createFallbackViewSafely(State s, Context ctx) {
+        try {
+            View v = new View(ctx);
+            s.fallbackIconView = v;
+            return v;
+        } catch (Throwable offThreadError) {
+            // On some ROMs, View(ctx) requires a prepared Looper when invoked on ANIM_ASYNC_EXECUTOR.
+            if (!s.fallbackViewScheduled) {
+                s.fallbackViewScheduled = true;
+                try {
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (s.fallbackIconView == null) {
+                            try {
+                                s.fallbackIconView = new View(ctx);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                } catch (Throwable ignored) {
+                }
+            }
             return null;
         }
     }
 
     public static LauncherContract.Window window(LauncherContract c, Object source) {
-        if (source == null) return null;
+        State s = stateOf(c);
+        if (s == null || source == null) return null;
         try {
             @SuppressWarnings("unchecked")
             ArrayList<Object> targets = (ArrayList<Object>) c.targets.get(source);
             if (targets == null || targets.isEmpty()) {
                 return null;
             }
-            int foundIdx = -1;
-            Object foundTarget = null;
-            for (int i = 0; i < targets.size(); i++) {
+            boolean opening = c.open.getBoolean(source);
+            int n = targets.size();
+            int[] actTypes = new int[n];
+            int[] modes = new int[n];
+            boolean[] valid = new boolean[n];
+
+            for (int i = 0; i < n; i++) {
                 Object item = targets.get(i);
                 if (item == null) continue;
-                int actType = c.targetActivity.getInt(item);
-                if (actType != 2 && actType != 3) {
-                    if (foundTarget != null) {
-                        return null; // multiple non-launcher app targets (e.g. split screen)
-                    }
-                    foundIdx = i;
-                    foundTarget = item;
-                }
+                actTypes[i] = c.targetActivity.getInt(item);
+                modes[i] = (s.targetMode != null) ? s.targetMode.getInt(item) : -1;
+                boolean splitFake = (s.targetSplitFake != null) && s.targetSplitFake.getBoolean(item);
+                valid[i] = !splitFake;
             }
-            if (foundTarget == null) return null;
+
+            int foundIdx = selectTargetIndex(actTypes, modes, valid, opening);
+            if (foundIdx < 0) return null;
+            Object foundTarget = targets.get(foundIdx);
 
             Object leashWrapper = c.targetLeash.get(foundTarget);
             if (leashWrapper == null) return null;
@@ -720,19 +824,86 @@ public final class Os5Contract {
             Object app = c.targetApp.get(foundTarget);
             if (app == null) return null;
             Rect bounds = (Rect) c.targetBounds.get(app);
-            if (bounds == null) return null;
+            if ((bounds == null || bounds.isEmpty()) && s.targetSourceBounds != null) {
+                Rect srcBounds = (Rect) s.targetSourceBounds.get(foundTarget);
+                if (srcBounds != null && !srcBounds.isEmpty() && srcBounds.left == 0 && srcBounds.top == 0) {
+                    bounds = srcBounds;
+                }
+            }
+            if (bounds == null || bounds.isEmpty()) return null;
 
             return new LauncherContract.Window(targets, foundIdx, sc, bounds);
         } catch (Throwable t) {
-            Log.INSTANCE.e("OriginOS 5 window lookup failed", t);
+            Log.INSTANCE.e("Global/OriginOS 5 window lookup failed", t);
             return null;
         }
+    }
+
+    /**
+     * Selects the unique animated app target from Transition.mTargetApps (which on Android 15
+     * FuntouchOS/OriginOS 5 may come from unfilteredApps containing wallpaper, status/nav bars,
+     * split fake tasks, or both opening and closing tasks).
+     *
+     * mode values from RemoteAnimationTargetCompat:
+     *   0 = MODE_OPENING, 1 = MODE_CLOSING, 2 = MODE_WALLPAPER/CHANGING, 3..6 = status/nav bars, -1 = unknown
+     * activityType values:
+     *   0 = UNDEFINED, 1 = STANDARD, 2 = HOME, 3 = RECENTS
+     */
+    static int selectTargetIndex(int[] actTypes, int[] modes, boolean[] valid, boolean opening) {
+        int n = actTypes.length;
+        int expectedMode = opening ? 0 : 1;
+
+        int stdCount = 0;
+        int stdIdx = -1;
+        int stdModeCount = 0;
+        int stdModeIdx = -1;
+        int otherCount = 0;
+        int otherIdx = -1;
+        int otherModeCount = 0;
+        int otherModeIdx = -1;
+
+        for (int i = 0; i < n; i++) {
+            if (!valid[i]) continue;
+            int act = actTypes[i];
+            if (act == 2 || act == 3) continue; // Home / Recents
+            int mode = modes[i];
+            if (mode >= 2) continue; // Wallpaper (2), real/fake status & nav bars (3..6)
+
+            if (act == 1) {
+                stdCount++;
+                stdIdx = i;
+                if (mode == expectedMode) {
+                    stdModeCount++;
+                    stdModeIdx = i;
+                }
+            } else {
+                otherCount++;
+                otherIdx = i;
+                if (mode == expectedMode) {
+                    otherModeCount++;
+                    otherModeIdx = i;
+                }
+            }
+        }
+
+        // Prefer real STANDARD app targets (ignores extra UNDEFINED/overlay targets in unfilteredApps)
+        if (stdCount == 1) return stdIdx;
+        if (stdCount > 1) {
+            // Multiple apps: pick unique target matching active direction; reject true split-screen (>1 same mode)
+            return stdModeCount == 1 ? stdModeIdx : -1;
+        }
+        // Fallback when no target carries ACTIVITY_TYPE_STANDARD
+        if (otherCount == 1) return otherIdx;
+        if (otherCount > 1) {
+            return otherModeCount == 1 ? otherModeIdx : -1;
+        }
+        return -1;
     }
 
     // ---- Spring parameter conversion ----
 
     /**
-     * Converts OriginOS 5's 24-float mSpringParams array into a Genie LegSpec.
+     * Converts Global FuntouchOS 15 / OriginOS 5's 24-float mSpringParams array into a Genie LegSpec.
      * Layout verified from SFAnimStrategy.java (y2.k):
      *   [0..5]   dampingRatio:     centerX, centerY, width, heightClip, alpha, cornerRadius
      *   [6..11]  stiffness:        centerX, centerY, width, heightClip, alpha, cornerRadius
@@ -837,7 +1008,7 @@ public final class Os5Contract {
     private static Method requireStaticBySig(Class<?> owner, String label, Class<?> ret, Class<?>... args) {
         Method m = findStaticBySig(owner, ret, args);
         if (m == null) {
-            throw new IllegalStateException("OriginOS 5 bridge method not found: " + label);
+            throw new IllegalStateException("Global/OriginOS 5 bridge method not found: " + label);
         }
         return m;
     }

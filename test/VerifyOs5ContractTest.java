@@ -123,7 +123,15 @@ public class VerifyOs5ContractTest {
             throw new AssertionError("delayIcon did not restore G");
         }
 
-        System.out.println("ALL CHECKS PASSED: OriginOS 5 Fast Path, Dynamic Discovery, and Runtime Adapters verified 100% on real BBKLauncher2 15.0.1.690!");
+        // 4f. Verify Global/OS 5 target metadata fields (mode, isSplitFakeTask, sourceContainerBounds) resolved
+        Class<?> targetCls = Class.forName("com.android.systemui.shared.system.RemoteAnimationTargetCompat", false, cl);
+        if (targetCls.getDeclaredField("mode").getType() != int.class
+                || targetCls.getDeclaredField("isSplitFakeTask").getType() != boolean.class
+                || targetCls.getDeclaredField("sourceContainerBounds").getType() != android.graphics.Rect.class) {
+            throw new AssertionError("RemoteAnimationTargetCompat Global metadata mismatch");
+        }
+
+        System.out.println("ALL CHECKS PASSED: Global FuntouchOS 15 / OriginOS 5 Fast Path, Dynamic Discovery, and Runtime Adapters verified 100% on real BBKLauncher2 15.0.1.690!");
     }
 
     private static void verifyContract(String label, LauncherContract c) {

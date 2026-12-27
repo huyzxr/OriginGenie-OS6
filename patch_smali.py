@@ -700,7 +700,7 @@ gs_path.write_text(gs_src, encoding="utf-8")
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
 strings = strings_path.read_text(encoding="utf-8")
 old_desc = "Genie app open/close animation for the OriginOS 7 launcher"
-new_desc = "Genie app open/close animation for OriginOS 5, 6 &amp; 7 launcher"
+new_desc = "Genie app open/close animation for OriginOS 5, 6, 7 &amp; Global FuntouchOS 15"
 assert old_desc in strings, "Expected description string not found"
 extra_en = """    <string name="force_stop_launcher">Force stop launcher</string>
     <string name="force_stop_note">Restarts the system launcher and returns to the home screen. Useful after updating the module or if an animation gets stuck.</string>
@@ -724,7 +724,7 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="gh_sync_at">Live synced · %1$s</string>
     <string name="gh_sync_never">Tap to sync with GitHub</string>
     <string name="gh_browser_fail">No browser available</string>
-    <string name="gh_role_port">OriginOS 5 &amp; 6 port</string>
+    <string name="gh_role_port">OriginOS 5/6 &amp; Global port</string>
     <string name="gh_role_orig">Original author · OS 7</string>
     <string name="gh_orig_repo_title">Original repository (OS 7)</string>
     <string name="upd_title">Update available</string>
@@ -755,7 +755,7 @@ LOCALES = {
     <string name="both">Cửa sổ</string>
     <string name="closing">Khi đóng ứng dụng</string>
     <string name="corners">Bo góc</string>
-    <string name="description">Hiệu ứng mở/đóng ứng dụng kiểu Genie cho trình khởi chạy OriginOS 5, 6 &amp; 7</string>
+    <string name="description">Hiệu ứng mở/đóng ứng dụng kiểu Genie cho OriginOS 5, 6, 7 &amp; FuntouchOS 15 Quốc tế</string>
     <string name="disconnected">Trình khởi chạy chưa thể đọc các cài đặt này. Hãy bật mô-đun này trong LSPosed cho trình khởi chạy hệ thống, sau đó mở lại màn hình này.</string>
     <string name="dramatic">Mạnh</string>
     <string name="genie">Hiệu ứng Genie</string>
@@ -793,7 +793,7 @@ LOCALES = {
     <string name="gh_sync_at">Đồng bộ trực tiếp · %1$s</string>
     <string name="gh_sync_never">Nhấn để đồng bộ từ GitHub</string>
     <string name="gh_browser_fail">Không tìm thấy trình duyệt</string>
-    <string name="gh_role_port">Port OriginOS 5 &amp; 6</string>
+    <string name="gh_role_port">Port OriginOS 5/6 &amp; Quốc tế</string>
     <string name="gh_role_orig">Tác giả gốc · OS 7</string>
     <string name="gh_orig_repo_title">Kho gốc (OriginOS 7)</string>
     <string name="upd_title">Có bản cập nhật mới</string>
@@ -820,7 +820,7 @@ LOCALES = {
     <string name="both">Окно</string>
     <string name="closing">Закрытие приложения</string>
     <string name="corners">Скругление углов</string>
-    <string name="description">Анимация открытия и закрытия приложений «Джинн» для лаунчера OriginOS 5, 6 и 7</string>
+    <string name="description">Анимация «Джинн» для OriginOS 5, 6, 7 (CN) и Global FuntouchOS 15</string>
     <string name="disconnected">Лаунчер пока не может прочитать эти настройки. Включите этот модуль в LSPosed для системного лаунчера и откройте экран снова.</string>
     <string name="dramatic">Ярко</string>
     <string name="genie">Анимация «Джинн»</string>
@@ -858,7 +858,7 @@ LOCALES = {
     <string name="gh_sync_at">Синхронизировано · %1$s</string>
     <string name="gh_sync_never">Нажмите для синхронизации</string>
     <string name="gh_browser_fail">Браузер не найден</string>
-    <string name="gh_role_port">Порт OriginOS 5 и 6</string>
+    <string name="gh_role_port">Порт OS 5/6 и Global</string>
     <string name="gh_role_orig">Автор оригинала · OS 7</string>
     <string name="gh_orig_repo_title">Оригинальный репо (OS 7)</string>
     <string name="upd_title">Доступно обновление</string>
@@ -885,7 +885,7 @@ LOCALES = {
     <string name="both">窗口</string>
     <string name="closing">关闭应用</string>
     <string name="corners">圆角大小</string>
-    <string name="description">适用于 OriginOS 5、6 和 7 桌面的神奇效果应用打开/关闭动画</string>
+    <string name="description">适用于 OriginOS 5、6、7 国行及 FuntouchOS 15 国际版桌面的神奇效果动画</string>
     <string name="disconnected">桌面暂时无法读取这些设置。请在 LSPosed 中为系统桌面启用此模块，然后重新打开此页面。</string>
     <string name="dramatic">夸张</string>
     <string name="genie">神奇效果动画</string>
@@ -923,7 +923,7 @@ LOCALES = {
     <string name="gh_sync_at">实时同步 · %1$s</string>
     <string name="gh_sync_never">点击从 GitHub 同步</string>
     <string name="gh_browser_fail">未找到浏览器</string>
-    <string name="gh_role_port">OriginOS 5 &amp; 6 移植</string>
+    <string name="gh_role_port">OriginOS 5/6 及国际版移植</string>
     <string name="gh_role_orig">原作者 · OS 7</string>
     <string name="gh_orig_repo_title">原版仓库（OriginOS 7）</string>
     <string name="upd_title">发现新版本</string>
@@ -950,7 +950,7 @@ LOCALES = {
     <string name="both">視窗</string>
     <string name="closing">關閉應用程式</string>
     <string name="corners">圓角大小</string>
-    <string name="description">適用於 OriginOS 5、6 與 7 桌面的神奇效果應用程式開啟/關閉動畫</string>
+    <string name="description">適用於 OriginOS 5、6、7 陸版及 FuntouchOS 15 國際版桌面的神奇效果動畫</string>
     <string name="disconnected">桌面暫時無法讀取這些設定。請在 LSPosed 中為系統桌面啟用此模組，然後重新開啟此頁面。</string>
     <string name="dramatic">誇張</string>
     <string name="genie">神奇效果動畫</string>
@@ -988,7 +988,7 @@ LOCALES = {
     <string name="gh_sync_at">即時同步 · %1$s</string>
     <string name="gh_sync_never">點擊從 GitHub 同步</string>
     <string name="gh_browser_fail">找不到瀏覽器</string>
-    <string name="gh_role_port">OriginOS 5 &amp; 6 移植</string>
+    <string name="gh_role_port">OriginOS 5/6 與國際版移植</string>
     <string name="gh_role_orig">原作者 · OS 7</string>
     <string name="gh_orig_repo_title">原版倉庫（OriginOS 7）</string>
     <string name="upd_title">發現新版本</string>
@@ -1073,8 +1073,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.8.4-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10804").strip()
+app_version = os.environ.get("APP_VERSION", "1.8.5-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10805").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

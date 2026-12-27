@@ -19,23 +19,25 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import kotlin.Pair;
 import kotlin.Triple;
 
 /**
- * OriginOS 6 launcher contract resolver for OriginGenie.
+ * Unified OriginOS / FuntouchOS (China & Global ROM) launcher contract resolver for OriginGenie.
  *
- * Resolution strategy:
- *   1. If the OriginOS 7 launcher contract (u.m.m(Object):int) is present, return false so
- *      upstream OriginOS 7 initialization runs unchanged.
- *   2. Fast-path binding for verified OriginOS 6 launcher builds (e.g. com.bbk.launcher2 16.0.0.811,
- *      where sfanim helpers live in package "n" and icon helpers in "f"/"e").
- *   3. Dynamic structural discovery starting from unobfuscated apptransition.sfanim.* and
- *      apptransition.floatingicon.VivoFloatingIconView classes so other OriginOS 6 builds keep
- *      working even if R8 renames obfuscated packages/methods.
+ * Automatically detects the active com.bbk.launcher2 engine at runtime with zero user toggle:
+ *   1. China OriginOS 7 (u.m + apptransition.sfanim.WindowVTransition) -> upstream OS 7 path.
+ *   2. China & Global OriginOS 6 (apptransition.sfanim.Transition):
+ *        - Fast-path binding for verified builds (e.g. 16.0.0.811).
+ *        - Universal structural auto-discovery for Global OriginOS 6 & other 16.x builds where
+ *          R8 renames obfuscated packages, classes, methods, or fields.
+ *   3. Global FuntouchOS 15 & China OriginOS 5 (quickstepAppTransition.remote.Transition):
+ *        - Delegates to Os5Contract (fast path for 15.0.1.690 + universal dynamic discovery).
  */
 final class Os6Contract {
 
@@ -58,25 +60,66 @@ final class Os6Contract {
      * Returns true when this resolver populated the contract; false to fall through to upstream OS 7 code.
      */
     static boolean resolve(LauncherContract contract, ClassLoader loader) throws ReflectiveOperationException {
+        String rom = describeRom();
         if (isOriginOs7Default(loader)) {
+            Log.INSTANCE.i("OriginOS 7 launcher contract matched [" + rom + "] (upstream)");
             return false;
         }
-        // Check if this is OriginOS 6 (apptransition.sfanim.Transition) vs OriginOS 5 (quickstepAppTransition.remote.Transition)
+        // Check if this is OriginOS 6 (CN or Global: apptransition.sfanim.Transition)
+        // vs FuntouchOS 15 / OriginOS 5 (Global or CN: quickstepAppTransition.remote.Transition)
         if (tryType(loader, TRANSITION) != null) {
             Os6Contract resolver = new Os6Contract(loader);
             try {
                 resolver.fillKnownOs6(contract);
-                Log.INSTANCE.i("OriginOS 6 launcher contract matched (fast path, icons=" + (contract.icons != null) + ")");
+                Log.INSTANCE.i("OriginOS 6 launcher contract matched [" + rom
+                        + "] (fast path, icons=" + (contract.icons != null) + ")");
                 return true;
             } catch (ReflectiveOperationException | IllegalStateException | LinkageError fastPathMiss) {
-                Log.INSTANCE.i("OriginOS 6 fast path skipped (" + fastPathMiss.getMessage() + "), trying dynamic discovery");
+                Log.INSTANCE.i("OriginOS 6 fast path skipped [" + rom + "] ("
+                        + fastPathMiss.getMessage() + "), trying dynamic discovery");
                 resolver.fillDynamic(contract);
-                Log.INSTANCE.i("OriginOS 6 launcher contract matched (dynamic: bridge="
-                        + contract.bridge.getName() + ", icons=" + (contract.icons != null) + ")");
+                Log.INSTANCE.i("OriginOS 6 launcher contract matched [" + rom
+                        + "] (dynamic: bridge=" + contract.bridge.getName()
+                        + ", icons=" + (contract.icons != null) + ")");
                 return true;
             }
         }
         return Os5Contract.resolve(contract, loader);
+    }
+
+    /** Returns true when running on a Global/Overseas vivo/iQOO ROM (FuntouchOS / OriginOS Global). */
+    static boolean isGlobalRom() {
+        return parseGlobalProp(sysProp("ro.vivo.product.overseas", "no"));
+    }
+
+    static boolean parseGlobalProp(String overseasProp) {
+        if (overseasProp == null) return false;
+        String trimmed = overseasProp.trim();
+        return !trimmed.isEmpty() && !"no".equalsIgnoreCase(trimmed)
+                && !"false".equalsIgnoreCase(trimmed) && !"0".equals(trimmed);
+    }
+
+    static String describeRom() {
+        String region = isGlobalRom() ? "Global" : "CN";
+        String osName = sysProp("ro.vivo.os.name", "");
+        String osVer = sysProp("ro.vivo.os.version", "");
+        if (osName.isEmpty() && osVer.isEmpty()) {
+            String sdk = sysProp("ro.build.version.sdk", "");
+            return sdk.isEmpty() ? region : (region + " · SDK " + sdk);
+        }
+        String label = osName.isEmpty() ? osVer : (osVer.isEmpty() ? osName : osName + " " + osVer);
+        return region + " · " + label;
+    }
+
+    private static String sysProp(String key, String fallback) {
+        try {
+            Method get = Class.forName("android.os.SystemProperties")
+                    .getMethod("get", String.class, String.class);
+            Object val = get.invoke(null, key, fallback);
+            return val instanceof String ? (String) val : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
     }
 
     private static Class<?> tryType(ClassLoader loader, String name) {
@@ -94,6 +137,9 @@ final class Os6Contract {
 
     private static boolean isOriginOs7Default(ClassLoader loader) {
         try {
+            if (tryType(loader, WINDOW_V_TRANSITION) == null || tryType(loader, "u.j") == null) {
+                return false;
+            }
             Method m = Class.forName("u.m", false, loader).getDeclaredMethod("m", Object.class);
             return Modifier.isStatic(m.getModifiers()) && m.getReturnType() == int.class;
         } catch (ReflectiveOperationException | LinkageError ignored) {
@@ -150,7 +196,7 @@ final class Os6Contract {
         c.pacedFields = new ConcurrentHashMap<>();
     }
 
-    /** Structural auto-discovery for any OriginOS 6 (or renamed) launcher build. */
+    /** Structural auto-discovery for any China or Global OriginOS 6 (or renamed) launcher build. */
     private void fillDynamic(LauncherContract c) throws ReflectiveOperationException {
         Class<?> transitionClass = type(TRANSITION);
         Class<?> windowClass = type(WINDOW_TRANSITION);
@@ -182,16 +228,23 @@ final class Os6Contract {
         fillTransitionCore(c, valueClass);
 
         // 3. WindowTransition springs & optional WindowVTransition
-        c.springs = c.new Springs(windowClass.getName(), rectsClass.getName(), valueClass.getName());
+        c.springs = createSprings(c, windowClass, rectsClass, valueClass);
         LauncherContract.Springs vSprings = tryResolveVSprings(c, valueClass);
         c.vSprings = (vSprings != null) ? vSprings : c.springs;
 
         // 4. Static launcherWindow(View): SurfaceControl on WindowTransition
         c.launcherWindow = findLauncherWindowMethod(windowClass);
 
-        // 5. Scan sfPkg for bridge and callback
+        // 5. Scan sfPkg (and apptransition.sfanim if distinct) for bridge and callback
         List<Class<?>> pkgClasses = scanPackage(sfPkg);
-        BridgeMatch bridgeMatch = findBridge(pkgClasses, rectsClass, vSprings != null);
+        BridgeMatch bridgeMatch = findBridge(pkgClasses, rectsClass, windowClass, launcherAppClass, vSprings != null);
+        if (bridgeMatch == null && !"apptransition.sfanim".equals(sfPkg)) {
+            List<Class<?>> sfAnimClasses = scanPackage("apptransition.sfanim");
+            bridgeMatch = findBridge(sfAnimClasses, rectsClass, windowClass, launcherAppClass, vSprings != null);
+            if (bridgeMatch != null) {
+                pkgClasses.addAll(sfAnimClasses);
+            }
+        }
         if (bridgeMatch == null) {
             throw new IllegalStateException("Could not find animation bridge in package " + sfPkg);
         }
@@ -232,20 +285,144 @@ final class Os6Contract {
         c.pacedFields = new ConcurrentHashMap<>();
     }
 
+    private LauncherContract.Springs createSprings(
+            LauncherContract c, Class<?> windowClass, Class<?> rectsClass, Class<?> valueClass)
+            throws ReflectiveOperationException {
+        try {
+            return c.new Springs(windowClass.getName(), rectsClass.getName(), valueClass.getName());
+        } catch (Throwable renamedFields) {
+            return createSpringsStructural(c, windowClass, rectsClass, valueClass);
+        }
+    }
+
+    /**
+     * Fallback Springs constructor when a Global/future OriginOS 6 build renames WindowTransition's
+     * q/r/s/l or Rects's a..f fields. Populates LauncherContract$Springs by structural field types.
+     */
+    private LauncherContract.Springs createSpringsStructural(
+            LauncherContract c, Class<?> windowClass, Class<?> rectsClass, Class<?> valueClass)
+            throws ReflectiveOperationException {
+        Field rectField = fieldOrUnique(windowClass, "q", rectsClass);
+        List<Field> winValues = instanceFieldsOfType(windowClass, valueClass);
+        Field alphaField = optionalField(windowClass, "r", valueClass);
+        Field radiusField = optionalField(windowClass, "s", valueClass);
+        if (alphaField == null || radiusField == null) {
+            if (winValues.size() < 2) {
+                throw new IllegalStateException("Expected >=2 Value fields on " + windowClass.getName());
+            }
+            if (alphaField == null) alphaField = winValues.get(0);
+            if (radiusField == null) radiusField = winValues.get(1);
+        }
+
+        List<Field> rectFs = instanceFieldsOfType(rectsClass, RectF.class);
+        Field fromField = optionalField(rectsClass, "a", RectF.class);
+        Field toField = optionalField(rectsClass, "b", RectF.class);
+        if (fromField == null || toField == null) {
+            if (rectFs.size() < 2) {
+                throw new IllegalStateException("Expected >=2 RectF fields on " + rectsClass.getName());
+            }
+            if (fromField == null) fromField = rectFs.get(0);
+            if (toField == null) toField = rectFs.get(1);
+        }
+
+        List<Field> rectSprings = new ArrayList<>(4);
+        for (String n : new String[]{"c", "d", "e", "f"}) {
+            Field sf = optionalField(rectsClass, n, valueClass);
+            if (sf != null) rectSprings.add(sf);
+        }
+        if (rectSprings.size() != 4) {
+            List<Field> allVals = instanceFieldsOfType(rectsClass, valueClass);
+            if (allVals.size() < 4) {
+                throw new IllegalStateException("Expected >=4 spring Value fields on " + rectsClass.getName());
+            }
+            rectSprings = new ArrayList<>(allVals.subList(0, 4));
+        }
+
+        Field iconStartField = optionalField(windowClass, "l", float.class);
+        if (iconStartField == null) {
+            List<Field> floats = instanceFieldsOfType(windowClass, float.class);
+            if (floats.isEmpty()) {
+                throw new IllegalStateException("Expected iconStart float field on " + windowClass.getName());
+            }
+            iconStartField = floats.get(0);
+        }
+
+        Class<?> unsafeCls = Class.forName("sun.misc.Unsafe");
+        Field theUnsafe = unsafeCls.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        Object unsafe = theUnsafe.get(null);
+        Method alloc = unsafeCls.getMethod("allocateInstance", Class.class);
+        LauncherContract.Springs s = (LauncherContract.Springs) alloc.invoke(unsafe, LauncherContract.Springs.class);
+
+        setPrivateField(s, "this$0", c);
+        setPrivateField(s, "owner", windowClass);
+        setPrivateField(s, "rects", rectsClass);
+        setPrivateField(s, "rect", rectField);
+        setPrivateField(s, "alpha", alphaField);
+        setPrivateField(s, "radius", radiusField);
+        setPrivateField(s, "from", fromField);
+        setPrivateField(s, "to", toField);
+        setPrivateField(s, "iconStart", iconStartField);
+        setPrivateField(s, "springs", rectSprings);
+        return s;
+    }
+
+    private static void setPrivateField(Object obj, String name, Object val) throws ReflectiveOperationException {
+        Field f = obj.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        f.set(obj, val);
+    }
+
     private void fillTransitionCore(LauncherContract c, Class<?> valueClass) throws ReflectiveOperationException {
         Class<?> transitionClass = type(TRANSITION);
         c.transition = transitionClass;
-        c.scene = field(transitionClass, "a", int.class);
+
+        Field sceneField = optionalField(transitionClass, "a", int.class);
+        if (sceneField == null) {
+            List<Field> ints = instanceFieldsOfType(transitionClass, int.class);
+            if (ints.isEmpty()) throw new NoSuchFieldException(transitionClass.getName() + ".scene:int");
+            sceneField = ints.get(0);
+        }
+        c.scene = sceneField;
         c.open = fieldOrUnique(transitionClass, "d", boolean.class);
         c.binder = fieldOrUnique(transitionClass, "e", IBinder.class);
-        c.targets = field(transitionClass, "g", ArrayList.class);
-        c.placeholders = field(transitionClass, "h", ArrayList.class);
 
-        c.valueStart = field(valueClass, "b", float.class);
-        c.valueEnd = field(valueClass, "c", float.class);
-        c.valueDamping = field(valueClass, "e", float.class);
-        c.valueStiffness = field(valueClass, "f", float.class);
-        c.valueVelocity = field(valueClass, "h", float.class);
+        Field targetsField = optionalField(transitionClass, "g", ArrayList.class);
+        Field placeholdersField = optionalField(transitionClass, "h", ArrayList.class);
+        if (targetsField == null || placeholdersField == null) {
+            List<Field> lists = instanceFieldsOfType(transitionClass, ArrayList.class);
+            if (lists.size() < 2) {
+                throw new NoSuchFieldException(transitionClass.getName() + " ArrayList fields < 2");
+            }
+            if (targetsField == null) targetsField = lists.get(0);
+            if (placeholdersField == null) placeholdersField = lists.get(1);
+        }
+        c.targets = targetsField;
+        c.placeholders = placeholdersField;
+
+        Field vStart = optionalField(valueClass, "b", float.class);
+        Field vEnd = optionalField(valueClass, "c", float.class);
+        Field vDamp = optionalField(valueClass, "e", float.class);
+        Field vStiff = optionalField(valueClass, "f", float.class);
+        Field vVel = optionalField(valueClass, "h", float.class);
+        if (vStart != null && vEnd != null && vDamp != null && vStiff != null && vVel != null) {
+            c.valueStart = vStart;
+            c.valueEnd = vEnd;
+            c.valueDamping = vDamp;
+            c.valueStiffness = vStiff;
+            c.valueVelocity = vVel;
+        } else {
+            List<Field> vFloats = instanceFieldsOfType(valueClass, float.class);
+            if (vFloats.size() < 6) {
+                throw new IllegalStateException("Value class " + valueClass.getName() + " has < 6 float fields");
+            }
+            // Value float layout: start, end, minVisible?, damping, stiffness, ..., velocity
+            c.valueStart = vFloats.get(0);
+            c.valueEnd = vFloats.get(1);
+            c.valueDamping = vFloats.get(2);
+            c.valueStiffness = vFloats.get(3);
+            c.valueVelocity = vFloats.get(5);
+        }
 
         // Optional OS 7 / hybrid spring parameters (null on OriginOS 6 physical-only springs)
         c.valueModel = optionalField(valueClass, "i", int.class);
@@ -266,8 +443,8 @@ final class Os6Contract {
         c.wrapped = field(c.wrapper, "mSurfaceControl", SurfaceControl.class);
         c.wrap = c.wrapper.getConstructor(SurfaceControl.class);
         c.placeholder = placeholderClass;
-        c.placeholderLeash = field(placeholderClass, "a", SurfaceControl.class);
-        c.placeholderBounds = field(placeholderClass, "f", Rect.class);
+        c.placeholderLeash = fieldOrUnique(placeholderClass, "a", SurfaceControl.class);
+        c.placeholderBounds = fieldOrUnique(placeholderClass, "f", Rect.class);
     }
 
     private LauncherContract.Springs tryResolveVSprings(LauncherContract c, Class<?> baseValueClass) {
@@ -280,7 +457,7 @@ final class Os6Contract {
                     if (c.valueEasing == null) {
                         c.valueEasing = optionalField(vVal, "n", float[].class);
                     }
-                    return c.new Springs(vWindow.getName(), f.getType().getName(), vVal.getName());
+                    return createSprings(c, vWindow, f.getType(), vVal);
                 }
             }
         } catch (ReflectiveOperationException | IllegalStateException | LinkageError ignored) {
@@ -294,26 +471,53 @@ final class Os6Contract {
         String name = candidate.getName();
         if (name.startsWith("java.") || name.startsWith("android.")) return null;
 
+        // Fast exact match (CN & standard OS 6/7 layout)
         Field a = optionalField(candidate, "a", RectF.class);
         Field b = optionalField(candidate, "b", RectF.class);
-        if (a == null || b == null) return null;
-
-        Class<?> valueType = null;
-        for (String springField : new String[]{"c", "d", "e", "f"}) {
-            Field sf = optionalDeclaredField(candidate, springField);
-            if (sf == null || Modifier.isStatic(sf.getModifiers()) || sf.getType().isPrimitive()) return null;
-            if (valueType == null) {
-                valueType = sf.getType();
-            } else if (valueType != sf.getType()) {
-                return null;
+        if (a != null && b != null) {
+            Class<?> valueType = null;
+            boolean ok = true;
+            for (String springField : new String[]{"c", "d", "e", "f"}) {
+                Field sf = optionalDeclaredField(candidate, springField);
+                if (sf == null || Modifier.isStatic(sf.getModifiers()) || sf.getType().isPrimitive()) {
+                    ok = false;
+                    break;
+                }
+                if (valueType == null) {
+                    valueType = sf.getType();
+                } else if (valueType != sf.getType()) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (ok && valueType != null) {
+                boolean hasFloats = true;
+                for (String vf : new String[]{"b", "c", "e", "f", "h"}) {
+                    if (optionalField(valueType, vf, float.class) == null) {
+                        hasFloats = false;
+                        break;
+                    }
+                }
+                if (hasFloats) return valueType;
             }
         }
-        if (valueType == null) return null;
-        // Confirm valueType has the 5 physical spring float fields (start, end, damping, stiffness, velocity)
-        for (String vf : new String[]{"b", "c", "e", "f", "h"}) {
-            if (optionalField(valueType, vf, float.class) == null) return null;
+
+        // Structural fallback for Global / renamed OS 6 builds:
+        // exactly 2 RectF fields + >=4 fields of the same non-JDK value class with >=5 float fields
+        List<Field> rectFs = instanceFieldsOfType(candidate, RectF.class);
+        if (rectFs.size() != 2) return null;
+        String candPkg = packageName(candidate);
+        for (Field f : candidate.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            Class<?> vt = f.getType();
+            if (vt.isPrimitive() || vt.isArray() || vt.isInterface() || vt == RectF.class) continue;
+            if (!candPkg.equals(packageName(vt))) continue;
+            if (instanceFieldsOfType(candidate, vt).size() >= 4
+                    && instanceFieldsOfType(vt, float.class).size() >= 5) {
+                return vt;
+            }
         }
-        return valueType;
+        return null;
     }
 
     private Method findLauncherWindowMethod(Class<?> windowClass) throws NoSuchMethodException {
@@ -360,7 +564,12 @@ final class Os6Contract {
         Method opacity;
     }
 
-    private BridgeMatch findBridge(List<Class<?>> pkgClasses, Class<?> rectsClass, boolean hasVVariant) {
+    private BridgeMatch findBridge(
+            List<Class<?>> pkgClasses,
+            Class<?> rectsClass,
+            Class<?> windowClass,
+            Class<?> launcherAppClass,
+            boolean hasVVariant) {
         Class<?> vRectsClass = null;
         if (hasVVariant) {
             try {
@@ -376,17 +585,20 @@ final class Os6Contract {
         }
 
         for (Class<?> cls : pkgClasses) {
-            Method cancel = null;
+            Method cancel2 = null;
+            List<Method> cancel1Candidates = new ArrayList<>();
             Method progress = null;
             Method interrupt = null;
             Method retarget = null;
             Method shift = null;
             Method opacity = null;
             Method legacyReversal = null;
-            List<Method> leashUpdates = new ArrayList<>();
+            List<Method> leashUpdates3 = new ArrayList<>();
+            List<Method> leashUpdates2 = new ArrayList<>();
             List<Method> dataReversals = new ArrayList<>();
             List<ReversalMatch> revMatches = new ArrayList<>();
             List<Method> objectStarts = new ArrayList<>();
+            List<Method> typedStarts = new ArrayList<>();
 
             Method[] methods = cls.getDeclaredMethods();
             Arrays.sort(methods, Comparator.comparing(Method::getName));
@@ -397,7 +609,9 @@ final class Os6Contract {
                 Class<?>[] p = m.getParameterTypes();
 
                 if (ret == void.class && p.length == 2 && p[0] == int.class && p[1] == int.class) {
-                    cancel = accessible(m);
+                    cancel2 = accessible(m);
+                } else if (ret == void.class && p.length == 1 && p[0] == int.class) {
+                    cancel1Candidates.add(accessible(m));
                 } else if (ret == float.class && p.length == 1 && p[0] == int.class) {
                     progress = accessible(m);
                 } else if (ret == ArrayList.class && p.length == 1 && p[0] == int.class) {
@@ -412,7 +626,10 @@ final class Os6Contract {
                 } else if (ret == void.class && p.length == 3
                         && p[0] == int.class && p[1] == ArrayList.class
                         && p[2] == SurfaceControl.Transaction.class) {
-                    leashUpdates.add(accessible(m));
+                    leashUpdates3.add(accessible(m));
+                } else if (ret == void.class && p.length == 2
+                        && p[0] == int.class && p[1] == ArrayList.class) {
+                    leashUpdates2.add(accessible(m));
                 } else if (ret == boolean.class && p.length == 10
                         && p[0] == int.class && p[1] == boolean.class
                         && p[2] == float[].class && p[3] == long[].class
@@ -434,14 +651,24 @@ final class Os6Contract {
                         Field iconStart = optionalField(p[2], isV ? "p" : "m", float.class);
                         revMatches.add(new ReversalMatch(p[2], rf, iconStart, isV));
                     }
-                } else if (ret == int.class && p.length == 1 && p[0] == Object.class) {
-                    objectStarts.add(accessible(m));
+                } else if (ret == int.class && p.length == 1) {
+                    if (p[0] == Object.class) {
+                        objectStarts.add(accessible(m));
+                    } else if (p[0] == launcherAppClass || p[0] == windowClass) {
+                        typedStarts.add(accessible(m));
+                    }
                 }
             }
 
+            Method cancel = (cancel2 != null) ? cancel2
+                    : (!cancel1Candidates.isEmpty() ? cancel1Candidates.get(0) : null);
+            List<Method> leashUpdates = !leashUpdates3.isEmpty() ? leashUpdates3 : leashUpdates2;
+            boolean hasReversal = !dataReversals.isEmpty() || legacyReversal != null;
+            boolean hasStarts = !objectStarts.isEmpty() || !typedStarts.isEmpty();
+
             if (cancel != null && progress != null && interrupt != null
                     && retarget != null && shift != null && opacity != null
-                    && !leashUpdates.isEmpty() && !dataReversals.isEmpty() && !objectStarts.isEmpty()) {
+                    && !leashUpdates.isEmpty() && hasReversal && hasStarts) {
                 BridgeMatch bm = new BridgeMatch();
                 bm.bridge = cls;
                 bm.cancel = cancel;
@@ -458,15 +685,18 @@ final class Os6Contract {
                 bm.reversals = allReversals;
                 bm.reversalMatches = revMatches;
 
-                // Select launcher app start method(s):
-                // R8 orders static int(Object) methods alphabetically by original name:
-                // startFloatingWindowApp < startIslandApp < startLauncherApp (< startLauncherAppV)
-                int wantedStarts = hasVVariant ? 2 : 1;
-                if (objectStarts.size() > wantedStarts) {
-                    bm.starts = new ArrayList<>(
-                            objectStarts.subList(objectStarts.size() - wantedStarts, objectStarts.size()));
+                if (!typedStarts.isEmpty() && objectStarts.isEmpty()) {
+                    bm.starts = typedStarts;
                 } else {
-                    bm.starts = objectStarts;
+                    // R8 orders static int(Object) methods alphabetically by original name:
+                    // startFloatingWindowApp < startIslandApp < startLauncherApp (< startLauncherAppV)
+                    int wantedStarts = hasVVariant ? 2 : 1;
+                    if (objectStarts.size() > wantedStarts) {
+                        bm.starts = new ArrayList<>(
+                                objectStarts.subList(objectStarts.size() - wantedStarts, objectStarts.size()));
+                    } else {
+                        bm.starts = objectStarts;
+                    }
                 }
                 return bm;
             }
@@ -478,7 +708,9 @@ final class Os6Contract {
         for (Class<?> cls : pkgClasses) {
             if (Binder.class.isAssignableFrom(cls)) {
                 try {
-                    return cls.getDeclaredMethod("onTransact", int.class, Parcel.class, Parcel.class, int.class);
+                    Method m = cls.getDeclaredMethod("onTransact", int.class, Parcel.class, Parcel.class, int.class);
+                    m.setAccessible(true);
+                    return m;
                 } catch (NoSuchMethodException ignored) {
                 }
             }
@@ -500,7 +732,7 @@ final class Os6Contract {
                 }
             }
         }
-        // Fallback: scan sfPkg for class holding SurfaceControl 'a', Rect 'f', and Paint
+        // Fallback: scan sfPkg for class holding SurfaceControl, Rect, and Paint
         for (Class<?> cls : pkgClasses) {
             if (isPlaceholderClass(cls)) {
                 return cls;
@@ -510,8 +742,14 @@ final class Os6Contract {
     }
 
     private boolean isPlaceholderClass(Class<?> cls) {
-        if (optionalField(cls, "a", SurfaceControl.class) == null) return false;
-        if (optionalField(cls, "f", Rect.class) == null) return false;
+        if (optionalField(cls, "a", SurfaceControl.class) == null
+                && findFieldOfType(cls, SurfaceControl.class) == null) {
+            return false;
+        }
+        if (optionalField(cls, "f", Rect.class) == null
+                && findFieldOfType(cls, Rect.class) == null) {
+            return false;
+        }
         for (Field f : cls.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers()) && f.getType() == Paint.class) {
                 return true;
@@ -591,7 +829,9 @@ final class Os6Contract {
                         if (Modifier.isStatic(im.getModifiers()) || im.getParameterCount() != 0) continue;
                         Class<?> candidateInfo = im.getReturnType();
                         Field bf = optionalField(candidateInfo, "b", Bitmap.class);
+                        if (bf == null) bf = findFieldOfType(candidateInfo, Bitmap.class);
                         Field cf = optionalField(candidateInfo, "l", Rect.class);
+                        if (cf == null) cf = findFieldOfType(candidateInfo, Rect.class);
                         if (bf != null && cf != null) {
                             itemClass = candidateItem;
                             infoClass = candidateInfo;
@@ -665,7 +905,9 @@ final class Os6Contract {
             if (Modifier.isStatic(f.getModifiers())) continue;
             if (!sfPkg.equals(packageName(f.getType()))) continue;
             Field flag = optionalField(f.getType(), "a", boolean.class);
-            if (flag != null && optionalField(f.getType(), "f", RectF.class) != null) {
+            if (flag == null) flag = findFieldOfType(f.getType(), boolean.class);
+            if (flag != null && (optionalField(f.getType(), "f", RectF.class) != null
+                    || findFieldOfType(f.getType(), RectF.class) != null)) {
                 f.setAccessible(true);
                 out.add(new Pair<>(f, flag));
                 return;
@@ -674,20 +916,28 @@ final class Os6Contract {
     }
 
     private List<Class<?>> scanPackage(String pkg) {
-        List<Class<?>> found = new ArrayList<>();
+        Set<Class<?>> found = new LinkedHashSet<>();
+        for (String plain : new String[]{"AnimationServer", "TransitionCallback", "AppWindow", "Rects", "Value", "Reversal"}) {
+            tryLoad(found, pkg + "." + plain);
+        }
         for (char c = 'a'; c <= 'z'; c++) {
             tryLoad(found, pkg + "." + c);
         }
-        // Also cover R8 two-character names if package has > 26 classes
+        // Cover R8 two-character names (a0..z9 and aa..zz) when package has > 26 classes
         for (char c = 'a'; c <= 'z'; c++) {
             for (char d = '0'; d <= '9'; d++) {
                 tryLoad(found, pkg + "." + c + d);
             }
         }
-        return found;
+        for (char c = 'a'; c <= 'z'; c++) {
+            for (char d = 'a'; d <= 'z'; d++) {
+                tryLoad(found, pkg + "." + c + d);
+            }
+        }
+        return new ArrayList<>(found);
     }
 
-    private void tryLoad(List<Class<?>> out, String name) {
+    private void tryLoad(Set<Class<?>> out, String name) {
         try {
             out.add(Class.forName(name, false, loader));
         } catch (ClassNotFoundException | LinkageError ignored) {
@@ -755,6 +1005,31 @@ final class Os6Contract {
         }
         if (match != null) match.setAccessible(true);
         return match;
+    }
+
+    private static List<Field> instanceFieldsOfType(Class<?> owner, Class<?> type) {
+        List<Field> out = new ArrayList<>();
+        for (Field f : owner.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == type) {
+                f.setAccessible(true);
+                out.add(f);
+            }
+        }
+        Collections.sort(out, (a, b) -> {
+            String na = a.getName(), nb = b.getName();
+            int ra = r8Rank(na), rb = r8Rank(nb);
+            return ra != rb ? Integer.compare(ra, rb) : na.compareTo(nb);
+        });
+        return out;
+    }
+
+    private static int r8Rank(String name) {
+        if (name.length() == 1) {
+            char c = name.charAt(0);
+            if (c >= 'a' && c <= 'z') return 0;
+            if (c >= 'A' && c <= 'Z') return 1;
+        }
+        return 2;
     }
 
     private static Field optionalField(Class<?> owner, String name, Class<?> type) {
