@@ -57,12 +57,14 @@ public final class AuthorGitHub {
     static final String REPO = "OriginGenie-OS6";
     static final String ORIG_OWNER = "proshiv85-byte";
     static final String ORIG_REPO = "OriginGenie";
+    static final String SMOOTH_REPO = "SmoothOrigin";
 
     private static final String PROFILE_URL = "https://github.com/" + OWNER;
     private static final String REPO_URL = "https://github.com/" + OWNER + "/" + REPO;
     private static final String ORIG_PROFILE_URL = "https://github.com/" + ORIG_OWNER;
     private static final String ORIG_REPO_URL = "https://github.com/" + ORIG_OWNER + "/" + ORIG_REPO;
     private static final String RELEASES_URL = REPO_URL + "/releases";
+    private static final String SMOOTH_RELEASES_URL = "https://github.com/" + OWNER + "/" + SMOOTH_REPO + "/releases/latest";
     private static final String WEBSITE_URL = "https://" + OWNER + ".github.io/" + REPO + "/";
 
     private static final long PERIOD_MS = 5 * 60 * 1000L;
@@ -70,6 +72,7 @@ public final class AuthorGitHub {
     private static final int[] BRAND_ORIG = {0xFF0EA5E9, 0xFF2563EB, 0xFF4F46E5};
     private static final int C_OK = 0xFF30B058;
     private static final int C_TEAL = 0xFF0EA5E9;
+    private static final int C_AMBER = 0xFFF59E0B;
     private static final int C_PURPLE = 0xFF8E5CFF;
 
     // Pinned in res/values/public.xml
@@ -92,6 +95,8 @@ public final class AuthorGitHub {
     private static final int STR_ROLE_ORIG = 0x7f04002e;
     private static final int STR_ORIG_REPO = 0x7f04002f;
     private static final int STR_UPD_TAP_HINT = 0x7f04003a;
+    private static final int STR_SMOOTH_TITLE = 0x7f04003b;
+    private static final int STR_SMOOTH_SUB = 0x7f04003c;
 
     private static final WeakHashMap<Activity, AuthorGitHub> INSTANCES = new WeakHashMap<>();
 
@@ -138,6 +143,7 @@ public final class AuthorGitHub {
     private JSONObject repoJson;
     private JSONObject origRepoJson;
     private JSONObject releaseJson;
+    private JSONObject smoothReleaseJson;
     private long syncedAt;
     private boolean running;
     private boolean fetching;
@@ -146,6 +152,7 @@ public final class AuthorGitHub {
     private TextView vOrigRepoSub;
     private TextView vRelSub;
     private TextView vRelBadge;
+    private TextView vSmoothSub;
     private TextView vSync;
 
     private final Runnable periodicRefresh = new Runnable() {
@@ -162,7 +169,7 @@ public final class AuthorGitHub {
         this.palette = new Palette(activity);
         this.prefs = activity.getSharedPreferences("github_sync", Activity.MODE_PRIVATE);
 
-        String ver = "1.8.3-os56";
+        String ver = "1.8.4-os56";
         try {
             String vn = activity.getPackageManager()
                     .getPackageInfo(activity.getPackageName(), 0).versionName;
@@ -180,6 +187,7 @@ public final class AuthorGitHub {
         this.repoJson = readCache("repo");
         this.origRepoJson = readCache("orig_repo");
         this.releaseJson = readCache("release");
+        this.smoothReleaseJson = readCache("smooth_release");
         this.syncedAt = prefs.getLong("synced_at", 0L);
     }
 
@@ -245,6 +253,7 @@ public final class AuthorGitHub {
             JSONObject rPort = fetchJson("repo", "https://api.github.com/repos/" + OWNER + "/" + REPO);
             JSONObject rOrig = fetchJson("orig_repo", "https://api.github.com/repos/" + ORIG_OWNER + "/" + ORIG_REPO);
             JSONObject rel = fetchJson("release", "https://api.github.com/repos/" + OWNER + "/" + REPO + "/releases/latest");
+            JSONObject smoothRel = fetchJson("smooth_release", "https://api.github.com/repos/" + OWNER + "/" + SMOOTH_REPO + "/releases/latest");
             Bitmap avPort = fetchSlotAvatar(portAuthor, uPort);
             Bitmap avOrig = fetchSlotAvatar(origAuthor, uOrig);
 
@@ -260,6 +269,7 @@ public final class AuthorGitHub {
                 if (rPort != null) repoJson = rPort;
                 if (rOrig != null) origRepoJson = rOrig;
                 if (rel != null) releaseJson = rel;
+                if (smoothRel != null) smoothReleaseJson = smoothRel;
                 if (ok) {
                     syncedAt = System.currentTimeMillis();
                     prefs.edit().putLong("synced_at", syncedAt).apply();
@@ -510,10 +520,19 @@ public final class AuthorGitHub {
         heading.setPadding(0, 0, 0, dp(4));
         card.addView(heading);
 
-        vRepoSub = addLinkRow(card, "📦", palette.getAccent(), activity.getString(STR_REPO), REPO_URL, false, false);
-        vOrigRepoSub = addLinkRow(card, "🌱", C_TEAL, activity.getString(STR_ORIG_REPO), ORIG_REPO_URL, true, false);
-        vRelSub = addLinkRow(card, "🏷️", C_OK, activity.getString(STR_RELEASES), RELEASES_URL, true, true);
-        TextView webSub = addLinkRow(card, "🌐", C_PURPLE, activity.getString(STR_WEBSITE), WEBSITE_URL, true, false);
+        vRepoSub = addLinkRow(card, "📦", palette.getAccent(), activity.getString(STR_REPO), REPO_URL, false, false, null);
+        vOrigRepoSub = addLinkRow(card, "🌱", C_TEAL, activity.getString(STR_ORIG_REPO), ORIG_REPO_URL, true, false, null);
+        vRelSub = addLinkRow(card, "🏷️", C_OK, activity.getString(STR_RELEASES), RELEASES_URL, true, true, null);
+        vSmoothSub = addLinkRow(card, "✨", C_AMBER, activity.getString(STR_SMOOTH_TITLE), SMOOTH_RELEASES_URL, true, false,
+                v -> {
+                    if (InAppUpdater.findApkAsset(smoothReleaseJson) != null) {
+                        InAppUpdater.showDialog(activity, palette, smoothReleaseJson, null,
+                                activity.getString(STR_SMOOTH_TITLE));
+                    } else {
+                        openUrl(SMOOTH_RELEASES_URL);
+                    }
+                });
+        TextView webSub = addLinkRow(card, "🌐", C_PURPLE, activity.getString(STR_WEBSITE), WEBSITE_URL, true, false, null);
         webSub.setText(OWNER + ".github.io/" + REPO);
 
         vSync = label("", 12f, palette.getQuiet(), false);
@@ -524,7 +543,8 @@ public final class AuthorGitHub {
     }
 
     private TextView addLinkRow(LinearLayout card, String icon, int color, String title,
-                                String url, boolean divider, boolean withReleaseBadge) {
+                                String url, boolean divider, boolean withReleaseBadge,
+                                View.OnClickListener customClick) {
         if (divider) {
             View line = new View(activity);
             line.setBackgroundColor(palette.getLine());
@@ -566,7 +586,7 @@ public final class AuthorGitHub {
         }
 
         row.addView(label("›", 22f, palette.getQuiet(), false));
-        row.setOnClickListener(v -> {
+        row.setOnClickListener(customClick != null ? customClick : v -> {
             if (withReleaseBadge && hasDirectApkUpdate()) {
                 InAppUpdater.showDialog(activity, palette, releaseJson, installedVersion);
             } else {
@@ -607,6 +627,16 @@ public final class AuthorGitHub {
                     ? activity.getString(STR_LOADING)
                     : activity.getString(STR_RELEASE_NONE, installedVersion));
             vRelBadge.setVisibility(View.GONE);
+        }
+
+        if (vSmoothSub != null) {
+            InAppUpdater.ApkAsset smoothAsset = InAppUpdater.findApkAsset(smoothReleaseJson);
+            if (smoothAsset != null) {
+                String sizePart = smoothAsset.size > 0 ? " · " + InAppUpdater.formatBytes(smoothAsset.size) : "";
+                vSmoothSub.setText(smoothAsset.tag + sizePart + " · " + activity.getString(STR_SMOOTH_SUB));
+            } else {
+                vSmoothSub.setText(activity.getString(STR_SMOOTH_SUB));
+            }
         }
 
         if (syncedAt == 0L) {

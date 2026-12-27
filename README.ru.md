@@ -40,7 +40,7 @@
 
 ## 📥 Установка
 
-1. Скачайте **`OriginGenie-1.8.3-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
+1. Скачайте **`OriginGenie-1.8.4-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
 2. Откройте **LSPosed → Модули → OriginGenie**, включите модуль и выберите область **Системный рабочий стол** (`com.bbk.launcher2`).
 3. Откройте **OriginGenie**, выберите пресет и нажмите **Остановить лаунчер** внутри приложения.
 
@@ -50,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Результат: dist/OriginGenie-1.8.3-OS5-6-7.apk
+# Результат: dist/OriginGenie-1.8.4-OS5-6-7.apk
 ```
 
 ## 👤 Авторы и благодарности

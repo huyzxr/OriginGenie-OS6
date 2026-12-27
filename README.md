@@ -48,7 +48,7 @@ Mỗi thế hệ OriginOS dùng cấu trúc chuyển cảnh và sơ đồ rối 
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-1.8.3-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-1.8.4-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **System Launcher** (`com.bbk.launcher2`).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -60,7 +60,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-1.8.3-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-1.8.4-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công

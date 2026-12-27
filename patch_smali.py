@@ -738,6 +738,8 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="upd_close">Close</string>
     <string name="upd_no_notes">View full release notes on GitHub.</string>
     <string name="upd_tap_hint">Tap to update</string>
+    <string name="gh_smooth_title">Download SmoothOrigin</string>
+    <string name="gh_smooth_sub">Smooth app open/close for OriginOS</string>
 </resources>"""
 assert "</resources>" in strings
 strings = strings.replace(old_desc, new_desc, 1).replace("</resources>", extra_en, 1)
@@ -805,6 +807,8 @@ LOCALES = {
     <string name="upd_close">Đóng</string>
     <string name="upd_no_notes">Xem ghi chú phát hành đầy đủ trên GitHub.</string>
     <string name="upd_tap_hint">Nhấn để cập nhật</string>
+    <string name="gh_smooth_title">Tải SmoothOrigin</string>
+    <string name="gh_smooth_sub">Đóng mở ứng dụng mượt mà cho OriginOS</string>
 </resources>
 """,
     "values-ru": """<?xml version="1.0" encoding="utf-8"?>
@@ -868,6 +872,8 @@ LOCALES = {
     <string name="upd_close">Закрыть</string>
     <string name="upd_no_notes">Полный список изменений доступен на GitHub.</string>
     <string name="upd_tap_hint">Нажмите для обновления</string>
+    <string name="gh_smooth_title">Скачать SmoothOrigin</string>
+    <string name="gh_smooth_sub">Плавное открытие и закрытие приложений OriginOS</string>
 </resources>
 """,
     "values-zh": """<?xml version="1.0" encoding="utf-8"?>
@@ -931,6 +937,8 @@ LOCALES = {
     <string name="upd_close">关闭</string>
     <string name="upd_no_notes">请在 GitHub 查看完整更新日志。</string>
     <string name="upd_tap_hint">点击立即更新</string>
+    <string name="gh_smooth_title">下载 SmoothOrigin</string>
+    <string name="gh_smooth_sub">OriginOS 应用打开/关闭流畅优化模块</string>
 </resources>
 """,
     "values-zh-rTW": """<?xml version="1.0" encoding="utf-8"?>
@@ -994,6 +1002,8 @@ LOCALES = {
     <string name="upd_close">關閉</string>
     <string name="upd_no_notes">請在 GitHub 查看完整更新日誌。</string>
     <string name="upd_tap_hint">點擊立即更新</string>
+    <string name="gh_smooth_title">下載 SmoothOrigin</string>
+    <string name="gh_smooth_sub">OriginOS 應用程式開啟/關閉流暢優化模組</string>
 </resources>
 """,
 }
@@ -1041,6 +1051,8 @@ extra_pub = """    <public type="string" name="force_stop_launcher" id="0x7f0400
     <public type="string" name="upd_close" id="0x7f040038" />
     <public type="string" name="upd_no_notes" id="0x7f040039" />
     <public type="string" name="upd_tap_hint" id="0x7f04003a" />
+    <public type="string" name="gh_smooth_title" id="0x7f04003b" />
+    <public type="string" name="gh_smooth_sub" id="0x7f04003c" />
 </resources>"""
 assert "</resources>" in pub
 public_path.write_text(pub.replace("</resources>", extra_pub, 1), encoding="utf-8")
@@ -1061,8 +1073,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.8.3-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10803").strip()
+app_version = os.environ.get("APP_VERSION", "1.8.4-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10804").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

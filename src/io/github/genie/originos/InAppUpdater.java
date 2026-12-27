@@ -125,9 +125,18 @@ public final class InAppUpdater {
 
     /** Shows the native OriginOS-styled update dialog with live in-app download & install. */
     public static void showDialog(Activity activity, Palette palette, JSONObject releaseJson, String installedVersion) {
+        showDialog(activity, palette, releaseJson, installedVersion, null);
+    }
+
+    /** Shows the download & install dialog for either a self-update or a companion GitHub Release APK. */
+    public static void showDialog(Activity activity, Palette palette, JSONObject releaseJson,
+                                  String installedVersion, String customTitle) {
+        String fallbackUrl = (releaseJson != null && !releaseJson.optString("html_url", "").isEmpty())
+                ? releaseJson.optString("html_url")
+                : "https://github.com/" + AuthorGitHub.OWNER + "/" + AuthorGitHub.REPO + "/releases";
         ApkAsset asset = findApkAsset(releaseJson);
         if (asset == null) {
-            openBrowser(activity, "https://github.com/" + AuthorGitHub.OWNER + "/" + AuthorGitHub.REPO + "/releases");
+            openBrowser(activity, fallbackUrl);
             return;
         }
 
@@ -155,13 +164,21 @@ public final class InAppUpdater {
         pill.setPadding(dp(activity, 9), dp(activity, 3), dp(activity, 9), dp(activity, 3));
         topRow.addView(pill);
 
-        String metaText = "  " + installedVersion + "  →  " + asset.tag
-                + (asset.size > 0 ? "  ·  " + formatBytes(asset.size) : "");
+        String metaText;
+        if (installedVersion != null && !installedVersion.isEmpty()) {
+            metaText = "  " + installedVersion + "  →  " + asset.tag
+                    + (asset.size > 0 ? "  ·  " + formatBytes(asset.size) : "");
+        } else {
+            metaText = asset.size > 0 ? "  " + formatBytes(asset.size) : "";
+        }
         TextView meta = label(activity, metaText, 12.5f, palette.getQuiet(), false);
         topRow.addView(meta);
         root.addView(topRow);
 
-        TextView title = label(activity, activity.getString(STR_UPD_TITLE), 19f, palette.getText(), true);
+        String heading = (customTitle != null && !customTitle.isEmpty())
+                ? customTitle
+                : activity.getString(STR_UPD_TITLE);
+        TextView title = label(activity, heading, 19f, palette.getText(), true);
         title.setPadding(0, dp(activity, 10), 0, dp(activity, 4));
         root.addView(title);
 
