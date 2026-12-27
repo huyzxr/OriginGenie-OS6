@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**Плавная анимация Genie — автоматическая поддержка Китайских (OriginOS 5/6/7) и Глобальных прошивок (FuntouchOS 15 / OriginOS Global)**
+**Плавная анимация Genie — автоматическая поддержка Китайских (OriginOS 5/6/7 · `com.bbk.launcher2`) и Глобальных прошивок (OriginOS 6 Global · `com.android.launcher3`)**
 
 [Tiếng Việt](README.md) · [English](README.en.md) · [简体中文](README.zh.md) · 🌐 **Русский**
 
@@ -12,7 +12,7 @@
 [![Загрузки](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![Лицензия](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F)](LICENSE)
 <br>
-![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%2015%2B-34C759?style=flat-square&logo=android&logoColor=white)
+![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%20OS%206-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-System%20Launcher-FF9500?style=flat-square)
 ![Языки](https://img.shields.io/badge/%D0%AF%D0%B7%D1%8B%D0%BA%D0%B8-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,15 +22,15 @@
 
 ---
 
-**OriginGenie OS6** — порт и расширенная версия LSPosed-модуля **OriginGenie 1.8** (оригинал от `@proshiv85-byte` для OriginOS 7), который в **одном универсальном APK** автоматически определяет и перехватывает как **китайские прошивки (OriginOS 5, 6, 7)**, так и **глобальные прошивки (FuntouchOS 15 / OriginOS Global)** на устройствах vivo / iQOO.
+**OriginGenie OS6** — порт и расширенная версия LSPosed-модуля **OriginGenie 1.8** (оригинал от `@proshiv85-byte` для OriginOS 7), который в **одном универсальном APK** автоматически определяет и перехватывает как **китайские прошивки (OriginOS 5, 6, 7 — `com.bbk.launcher2`)**, так и **глобальные прошивки (OriginOS 6 Global — `com.android.launcher3`)** на устройствах vivo / iQOO.
 
-> 📱 Проверено на **OriginOS 6 CN** (`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo) и **FuntouchOS 15 Global / OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
+> 📱 Проверено на реальном байткоде: **OriginOS 6 CN** (`com.bbk.launcher2 16.0.0.811` · Android 16), **OriginOS 6 Global** (`com.android.launcher3 16.0.0.830` · Android 16 · `overseas=1`) и **OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
 
 ## ✨ Возможности
 
 | | |
 | :--- | :--- |
-| 🌏 **Авто-хук CN и Global ROM (v1.8.5)** | Один APK автоматически определяет регион прошивки (`ro.vivo.product.overseas`) и движок `com.bbk.launcher2`: OriginOS 5/6/7 (CN) и FuntouchOS 15 `15.0.1.690` / OriginOS Global с фильтрацией целей `unfilteredApps` и универсальным автопоиском R8. |
+| 🌏 **Авто-хук CN и Global ROM (v1.8.6)** | Один APK поддерживает оба пакета лаунчера (`com.bbk.launcher2` для OriginOS 5/6/7 CN и `com.android.launcher3` для OriginOS 6 Global `16.0.0.830`): быстрый путь `gdt.gdm`/`gdh.gdj` + автопоиск словаря R8 `gda..gdz`, двойной scope LSPosed и перезапуск лаунчера. |
 | 🌊 **Плавный эффект Genie** | Искажение окна по кривой Безье при открытии и закрытии с поддержкой прерывания анимации на лету. |
 | 🚀 **Smooth Engine v1.8.2 (без потери качества)** | Адаптивный AGSL-шейдер (в 4–8× меньше нагрузка на GPU на крупном окне при полном 8-tap AA в узкой части), неблокирующая передача `SyncFence`, тёплый пул `HardwareBuffer` 45 с, динамическое упреждение 60/90/120/144 Гц/LTPO и чистка утечек `Bitmap`/`Transaction`. |
 | 🎛️ **4 пресета и точные ползунки** | Мягкий / Стандарт / Быстрый / Эффектный, а также индивидуальная настройка скорости, изгиба, растяжения, высоты подскока и углов с живым предпросмотром. |
@@ -40,8 +40,8 @@
 
 ## 📥 Установка
 
-1. Скачайте **`OriginGenie-1.8.5-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
-2. Откройте **LSPosed → Модули → OriginGenie**, включите модуль и выберите область **Системный рабочий стол** (`com.bbk.launcher2`).
+1. Скачайте **`OriginGenie-1.8.6-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
+2. Откройте **LSPosed → Модули → OriginGenie**, включите модуль и выберите **Системный рабочий стол** (CN: `com.bbk.launcher2` · Global: `com.android.launcher3`).
 3. Откройте **OriginGenie**, выберите пресет и нажмите **Остановить лаунчер** внутри приложения.
 
 ## 🛠️ Сборка из исходников
@@ -50,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Результат: dist/OriginGenie-1.8.5-OS5-6-7.apk
+# Результат: dist/OriginGenie-1.8.6-OS5-6-7.apk
 ```
 
 ## 👤 Авторы и благодарности

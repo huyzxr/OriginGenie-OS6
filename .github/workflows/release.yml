@@ -118,15 +118,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: OriginGenie ${{ steps.meta.outputs.tag }} (CN OriginOS 5/6/7 & Global FuntouchOS 15)
+          name: OriginGenie ${{ steps.meta.outputs.tag }} (CN OriginOS 5/6/7 & Global OriginOS 6)
           generate_release_notes: true
           make_latest: true
           body: |
             ${{ inputs.notes }}
 
-            ### 📦 Universal APK (China OriginOS 5/6/7 & Global FuntouchOS 15 / OriginOS Global)
+            ### 📦 Universal APK (China OriginOS 5/6/7 & Global OriginOS 6)
             - **`${{ steps.meta.outputs.apk_name }}`** (`versionName=${{ steps.meta.outputs.app_version }}`, `versionCode=${{ steps.meta.outputs.version_code }}`)
-            - Tự động nhận diện & hook đúng engine cho cả ROM Nội địa Trung Quốc và ROM Quốc tế trong 1 file APK duy nhất.
+            - Hỗ trợ tự động cả ROM Nội địa (`com.bbk.launcher2` · OriginOS 5/6/7) & ROM Quốc tế (`com.android.launcher3` · OriginOS 6 Global `16.0.0.830`) trong 1 file APK duy nhất.
             - Hỗ trợ cập nhật trực tiếp ngay trong ứng dụng OriginGenie.
           files: |
             dist/${{ steps.meta.outputs.apk_name }}

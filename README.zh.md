@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**丝滑神奇效果（Genie）应用打开/关闭动画 — 自动适配国行（OriginOS 5/6/7）与国际版（FuntouchOS 15 / OriginOS Global）**
+**丝滑神奇效果（Genie）应用打开/关闭动画 — 自动适配国行（OriginOS 5/6/7 · `com.bbk.launcher2`）与国际版（OriginOS 6 Global · `com.android.launcher3`）**
 
 [Tiếng Việt](README.md) · [English](README.en.md) · 🌐 **简体中文** · [Русский](README.ru.md)
 
@@ -12,7 +12,7 @@
 [![下载量](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![协议](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=%E5%8D%8F%E8%AE%AE)](LICENSE)
 <br>
-![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%2015%2B-34C759?style=flat-square&logo=android&logoColor=white)
+![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%20OS%206-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-%E7%B3%BB%E7%BB%9F%E6%A1%8C%E9%9D%A2-FF9500?style=flat-square)
 ![多语言](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,15 +22,15 @@
 
 ---
 
-**OriginGenie OS6** 将原本仅支持 OriginOS 7 的 LSPosed 模块 **OriginGenie 1.8**（原作者 `@proshiv85-byte`）完整移植与增强 — **单个通用 APK 自动识别国行（OriginOS 5、6、7）与国际版（FuntouchOS 15 / OriginOS Global）**，内置一键强行停止桌面、4 语言即时切换、SmoothOrigin 下载与应用内直连更新。
+**OriginGenie OS6** 将原本仅支持 OriginOS 7 的 LSPosed 模块 **OriginGenie 1.8**（原作者 `@proshiv85-byte`）完整移植与增强 — **单个通用 APK 自动识别国行（OriginOS 5、6、7 · `com.bbk.launcher2`）与国际版（OriginOS 6 Global · `com.android.launcher3`）**，内置一键强行停止桌面、4 语言即时切换、SmoothOrigin 下载与应用内直连更新。
 
-> 📱 已完整验证 **国行 OriginOS 6**（`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo）与 **国际版 FuntouchOS 15 / OriginOS 5**（`com.bbk.launcher2 15.0.1.690` · Android 15）· LSPosed。
+> 📱 已在真实包体字节码上完整验证：**国行 OriginOS 6**（`com.bbk.launcher2 16.0.0.811` · Android 16）、**国际版 OriginOS 6**（`com.android.launcher3 16.0.0.830` · Android 16 · `overseas=1`）与 **OriginOS 5**（`com.bbk.launcher2 15.0.1.690` · Android 15）· LSPosed。
 
 ## ✨ 核心功能
 
 | | |
 | :--- | :--- |
-| 🌏 **国行 / 国际版自动适配（v1.8.5）** | 单一 APK 自动识别系统地区（`ro.vivo.product.overseas`）与 `com.bbk.launcher2` 动画架构：国行自动走 OriginOS 5/6/7，国际版自动走 FuntouchOS 15 `15.0.1.690` 与 OriginOS Global 通用探测路径，并修复国际版 `unfilteredApps` 目标筛选问题。 |
+| 🌏 **国行 / 国际版双包名自动适配（v1.8.6）** | 单一 APK 同时兼容国行 `com.bbk.launcher2` 与国际版 `com.android.launcher3`：完整适配 OriginOS 6 国际版 `16.0.0.830`（`gdt.gdm`/`gdh.gdj` 快速路径 + `gda..gdz` 混淆字典自动探测），并同步支持双包名 LSPosed 作用域、`HomeStore` 与一键重启桌面。 |
 | 🌊 **丝滑神奇效果曲线** | 打开与关闭应用时窗口沿三次贝塞尔曲线平滑变形，完整支持动画中途打断与反向回弹。 |
 | 🚀 **v1.8.2 丝滑引擎（零画质妥协）** | 扫描线自适应 AGSL 着色器（大窗口 GPU 负载降低 4–8×，收缩瓶颈处保留完整 8-tap 抗锯齿）、非阻塞 `SyncFence` 渲染提交、45 秒热缓存 `HardwareBuffer`、60/90/120/144Hz/LTPO 动态前瞻与零泄漏 `Bitmap`/`Transaction` 回收。 |
 | 🎛️ **4 套预设与详细微调** | 轻柔 / 标准 / 轻快 / 夸张一键切换，支持分别调节打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度与圆角，并带实时预览。 |
@@ -40,8 +40,8 @@
 
 ## 📥 安装步骤
 
-1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.5-OS5-6-7.apk`** 并安装。
-2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（`com.bbk.launcher2`）。
+1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.6-OS5-6-7.apk`** 并安装。
+2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（国行 `com.bbk.launcher2` / 国际版 `com.android.launcher3`）。
 3. 打开 **OriginGenie**，选好预设后点击应用内的 **强行停止桌面** 即可立即生效。
 
 ## 🛠️ 从源码构建
@@ -50,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# 输出：dist/OriginGenie-1.8.5-OS5-6-7.apk
+# 输出：dist/OriginGenie-1.8.6-OS5-6-7.apk
 ```
 
 ## 👤 作者与致谢

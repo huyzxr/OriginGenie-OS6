@@ -153,6 +153,23 @@ public final class VerifyPerfTest {
         check(!Os6Contract.parseGlobalProp("0"), "overseas=0 -> CN");
         check(!Os6Contract.parseGlobalProp(""), "empty -> CN");
         check(!Os6Contract.parseGlobalProp(null), "null -> CN");
+
+        // Dual launcher package support (China com.bbk.launcher2 & Global com.android.launcher3)
+        check(Os6Contract.isLauncherPackage("com.bbk.launcher2"), "CN launcher accepted");
+        check(Os6Contract.isLauncherPackage("com.android.launcher3"), "Global launcher accepted");
+        check(!Os6Contract.isLauncherPackage("com.android.systemui"), "non-launcher rejected");
+        check(!Os6Contract.isLauncherPackage(null), "null package rejected");
+
+        check(Os6Contract.isSupportedLauncher("com.bbk.launcher2", "com.bbk.launcher2"), "CN main proc");
+        check(Os6Contract.isSupportedLauncher("com.android.launcher3", "com.android.launcher3"), "Global main proc");
+        check(!Os6Contract.isSupportedLauncher("com.android.launcher3", "com.android.launcher3:virtualsystem"), "Global subproc rejected");
+        check(!Os6Contract.isSupportedLauncher("com.bbk.launcher2", "com.bbk.launcher2:globalDrawer"), "CN subproc rejected");
+
+        // Global custom ProGuard dictionary ordering (gda..gdz < a..z < A..Z)
+        check(Os6Contract.r8Compare("gdl", "j") < 0, "gdl before j");
+        check(Os6Contract.r8Compare("gda", "gdb") < 0, "gda before gdb");
+        check(Os6Contract.r8Compare("gdn", "gdw") < 0, "gdn before gdw");
+        check(Os6Contract.r8Compare("a", "A") < 0, "a before A");
     }
 
     private static void testAuthorVersion() {

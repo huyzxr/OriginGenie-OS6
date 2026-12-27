@@ -7,6 +7,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -22,20 +24,26 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Adds a "Force stop launcher" button to OriginGenie's settings screen.
  *
- * Stopping strategy:
- *   1. Try root (`su -c "am force-stop com.bbk.launcher2"`), which works even before the module
+ * Automatically supports both China ROM (`com.bbk.launcher2`) and Global ROM
+ * (`com.android.launcher3`):
+ *   1. Try root (`am force-stop <launcherPkg>`), which works even before the module
  *      is active in the launcher process.
  *   2. If root is unavailable/denied, send an identity-verified ordered broadcast to our receiver
- *      injected inside `com.bbk.launcher2`, which terminates its own process cleanly.
+ *      injected inside the active vivo launcher, which terminates its own process cleanly.
  */
 public final class ForceStopLauncher {
 
-    private static final String LAUNCHER_PKG = "com.bbk.launcher2";
+    private static final String[] LAUNCHER_PKGS = {
+            Os6Contract.LAUNCHER_CN,
+            Os6Contract.LAUNCHER_GLOBAL
+    };
     private static final String MODULE_PKG = "io.github.genie.originos";
     private static final String ACTION_FORCE_STOP = "io.github.genie.originos.FORCE_STOP_LAUNCHER";
     private static final int RESULT_ACK = 1;
@@ -94,7 +102,7 @@ public final class ForceStopLauncher {
         container.addView(note);
     }
 
-    /** Called inside com.bbk.launcher2 via HomePicture.register() to handle non-root stop requests. */
+    /** Called inside the hooked launcher via HomePicture.register() to handle non-root stop requests. */
     public static void registerReceiver(Context context) {
         context.registerReceiver(new BroadcastReceiver() {
             @Override
@@ -111,25 +119,60 @@ public final class ForceStopLauncher {
         }, new IntentFilter(ACTION_FORCE_STOP), Context.RECEIVER_EXPORTED);
     }
 
+    private static List<String> resolveTargetPackages(Context context) {
+        List<String> targets = new ArrayList<>(2);
+        PackageManager pm = context.getPackageManager();
+        // 1. Prefer the active default HOME launcher if it is a supported vivo launcher
+        try {
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri = pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri != null && ri.activityInfo != null
+                    && Os6Contract.isLauncherPackage(ri.activityInfo.packageName)) {
+                targets.add(ri.activityInfo.packageName);
+            }
+        } catch (Throwable ignored) {
+        }
+        // 2. Include any other installed supported launcher package
+        for (String pkg : LAUNCHER_PKGS) {
+            if (targets.contains(pkg)) continue;
+            try {
+                pm.getPackageInfo(pkg, 0);
+                targets.add(pkg);
+            } catch (Throwable ignored) {
+            }
+        }
+        // 3. Fallback to both if package visibility prevented detection
+        if (targets.isEmpty()) {
+            for (String pkg : LAUNCHER_PKGS) targets.add(pkg);
+        }
+        return targets;
+    }
+
     private static void triggerStop(Activity activity, View button) {
         button.setEnabled(false);
         button.setAlpha(0.45f);
+        final List<String> targets = resolveTargetPackages(activity);
         new Thread(() -> {
-            boolean rootOk = forceStopViaRoot();
+            boolean rootOk = forceStopViaRoot(targets);
             activity.runOnUiThread(() -> {
                 if (rootOk) {
                     onStopResult(activity, button, true);
                 } else {
-                    forceStopViaBroadcast(activity, button);
+                    forceStopViaBroadcast(activity, button, targets, 0);
                 }
             });
         }, "genie-force-stop").start();
     }
 
-    private static boolean forceStopViaRoot() {
+    private static boolean forceStopViaRoot(List<String> targets) {
+        StringBuilder cmd = new StringBuilder();
+        for (int i = 0; i < targets.size(); i++) {
+            if (i > 0) cmd.append(" ; ");
+            cmd.append("am force-stop ").append(targets.get(i));
+        }
         java.lang.Process proc = null;
         try {
-            proc = new ProcessBuilder("su", "-c", "am force-stop " + LAUNCHER_PKG)
+            proc = new ProcessBuilder("su", "-c", cmd.toString())
                     .redirectErrorStream(true)
                     .start();
             proc.getOutputStream().close();
@@ -143,15 +186,25 @@ public final class ForceStopLauncher {
         }
     }
 
-    private static void forceStopViaBroadcast(Activity activity, View button) {
+    private static void forceStopViaBroadcast(
+            Activity activity, View button, List<String> targets, int index) {
+        if (index >= targets.size()) {
+            onStopResult(activity, button, false);
+            return;
+        }
+        String pkg = targets.get(index);
         BroadcastReceiver resultReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                onStopResult(activity, button, getResultCode() == RESULT_ACK);
+                if (getResultCode() == RESULT_ACK) {
+                    onStopResult(activity, button, true);
+                } else {
+                    forceStopViaBroadcast(activity, button, targets, index + 1);
+                }
             }
         };
         Intent intent = new Intent(ACTION_FORCE_STOP)
-                .setPackage(LAUNCHER_PKG)
+                .setPackage(pkg)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         activity.getApplicationContext().sendOrderedBroadcast(
                 intent,

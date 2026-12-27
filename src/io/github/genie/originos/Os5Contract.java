@@ -32,18 +32,18 @@ import kotlin.Unit;
 import kotlin.jvm.functions.Function0;
 
 /**
- * Global FuntouchOS 15 & China OriginOS 5 launcher contract resolver & runtime adapter.
+ * OriginOS 5 / Android 15 launcher contract resolver & runtime adapter.
  *
- * Targets com.bbk.launcher2 on Android 15 (verified on Global/FuntouchOS 15.0.1.690, SDK 35),
- * where the SurfaceFlinger remote transition bridge lives under
- * com.bbk.launcher2.quickstepAppTransition.remote.* and uses flat LauncherAppTransition
- * fields + a 24-float mSpringParams array instead of OriginOS 6/7's apptransition.sfanim.*
- * object graph.
+ * Targets com.bbk.launcher2 (and com.android.launcher3 if present) on Android 15
+ * (verified on OriginOS 5 15.0.1.690, SDK 35), where the SurfaceFlinger remote
+ * transition bridge lives under com.bbk.launcher2.quickstepAppTransition.remote.*
+ * and uses flat LauncherAppTransition fields + a 24-float mSpringParams array
+ * instead of OriginOS 6/7's apptransition.sfanim.* object graph.
  *
  * Resolution strategy:
  *   1. Fast path for verified builds (15.0.1.690: bridge=remote.b, callback=remote.j$c).
  *   2. Universal structural auto-discovery anchored on unobfuscated Transition,
- *      LauncherAppTransition, IconController, and Launcher classes so other Global/CN 15.x
+ *      LauncherAppTransition, IconController, and Launcher classes so other 15.x
  *      builds work even when R8 renames obfuscated classes, methods, or fields.
  */
 public final class Os5Contract {
@@ -139,7 +139,7 @@ public final class Os5Contract {
         fillCommon(c, loader, state);
         register(c, state);
 
-        Log.INSTANCE.i("Global/OriginOS 5 launcher contract matched [" + rom + "] ("
+        Log.INSTANCE.i("OriginOS 5 launcher contract matched [" + rom + "] ("
                 + (usedFast ? "fast path" : "dynamic: bridge=" + c.bridge.getName())
                 + ", icons=" + (state.iconContent != null) + ")");
         return true;

@@ -171,6 +171,131 @@ for sig, call_insn, ret_insn in OS5_HOOKS:
 
 lc_path.write_text(src, encoding="utf-8")
 
+# 1d3. Add direct field-binding constructor on LauncherContract$Springs.smali (zero Unsafe, works on CN & Global OS 6)
+springs_path = apk_dir / "smali/io/github/genie/originos/LauncherContract$Springs.smali"
+sp_src = springs_path.read_text(encoding="utf-8")
+springs_ctor = """
+.method constructor <init>(Lio/github/genie/originos/LauncherContract;Ljava/lang/Class;Ljava/lang/Class;Ljava/lang/reflect/Field;Ljava/lang/reflect/Field;Ljava/lang/reflect/Field;Ljava/lang/reflect/Field;Ljava/lang/reflect/Field;Ljava/lang/reflect/Field;Ljava/util/List;)V
+    .locals 0
+
+    iput-object p1, p0, Lio/github/genie/originos/LauncherContract$Springs;->this$0:Lio/github/genie/originos/LauncherContract;
+
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    iput-object p2, p0, Lio/github/genie/originos/LauncherContract$Springs;->owner:Ljava/lang/Class;
+
+    iput-object p3, p0, Lio/github/genie/originos/LauncherContract$Springs;->rects:Ljava/lang/Class;
+
+    iput-object p4, p0, Lio/github/genie/originos/LauncherContract$Springs;->rect:Ljava/lang/reflect/Field;
+
+    iput-object p5, p0, Lio/github/genie/originos/LauncherContract$Springs;->alpha:Ljava/lang/reflect/Field;
+
+    iput-object p6, p0, Lio/github/genie/originos/LauncherContract$Springs;->radius:Ljava/lang/reflect/Field;
+
+    iput-object p7, p0, Lio/github/genie/originos/LauncherContract$Springs;->from:Ljava/lang/reflect/Field;
+
+    iput-object p8, p0, Lio/github/genie/originos/LauncherContract$Springs;->to:Ljava/lang/reflect/Field;
+
+    iput-object p9, p0, Lio/github/genie/originos/LauncherContract$Springs;->iconStart:Ljava/lang/reflect/Field;
+
+    iput-object p10, p0, Lio/github/genie/originos/LauncherContract$Springs;->springs:Ljava/util/List;
+
+    return-void
+.end method
+"""
+assert "iput-object p10, p0, Lio/github/genie/originos/LauncherContract$Springs;->springs:" not in sp_src
+springs_path.write_text(sp_src + springs_ctor, encoding="utf-8")
+
+# 1d4. Support both China (com.bbk.launcher2) & Global (com.android.launcher3) in HookEntry, HomeStore, and scope array
+hook_path = apk_dir / "smali/io/github/genie/originos/HookEntry.smali"
+h_src = hook_path.read_text(encoding="utf-8")
+hook_anchor = """    .line 18
+    iget-object v1, p1, Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;->packageName:Ljava/lang/String;
+
+    const-string v2, "com.bbk.launcher2"
+
+    invoke-static {v1, v2}, Lkotlin/jvm/internal/Intrinsics;->areEqual(Ljava/lang/Object;Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_2
+
+    iget-object v1, p1, Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;->processName:Ljava/lang/String;
+
+    invoke-static {v1, v2}, Lkotlin/jvm/internal/Intrinsics;->areEqual(Ljava/lang/Object;Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    goto :goto_1"""
+assert h_src.count(hook_anchor) == 1, "HookEntry launcher package anchor not uniquely found"
+hook_patch = """    .line 18
+    iget-object v1, p1, Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;->packageName:Ljava/lang/String;
+
+    iget-object v2, p1, Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;->processName:Ljava/lang/String;
+
+    invoke-static {v1, v2}, Lio/github/genie/originos/Os6Contract;->isSupportedLauncher(Ljava/lang/String;Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_0
+
+    goto :goto_1"""
+hook_path.write_text(h_src.replace(hook_anchor, hook_patch, 1), encoding="utf-8")
+
+hs_path = apk_dir / "smali/io/github/genie/originos/HomeStore.smali"
+hs_src = hs_path.read_text(encoding="utf-8")
+hs_anchor = """    invoke-virtual {p0}, Lio/github/genie/originos/HomeStore;->getCallingPackage()Ljava/lang/String;
+
+    move-result-object p1
+
+    const-string v0, "com.bbk.launcher2"
+
+    invoke-static {p1, v0}, Lkotlin/jvm/internal/Intrinsics;->areEqual(Ljava/lang/Object;Ljava/lang/Object;)Z
+
+    move-result p1"""
+assert hs_src.count(hs_anchor) == 1, "HomeStore callingPackage anchor not uniquely found"
+hs_patch = """    invoke-virtual {p0}, Lio/github/genie/originos/HomeStore;->getCallingPackage()Ljava/lang/String;
+
+    move-result-object p1
+
+    invoke-static {p1}, Lio/github/genie/originos/Os6Contract;->isLauncherPackage(Ljava/lang/String;)Z
+
+    move-result p1"""
+hs_path.write_text(hs_src.replace(hs_anchor, hs_patch, 1), encoding="utf-8")
+
+hsc_path = apk_dir / "smali/io/github/genie/originos/HomeStore$Companion.smali"
+hsc_src = hsc_path.read_text(encoding="utf-8")
+hsc_anchor = """    .line 47
+    new-instance p0, Landroid/content/Intent;
+
+    const-string v0, "io.github.genie.originos.HOME"
+
+    invoke-direct {p0, v0}, Landroid/content/Intent;-><init>(Ljava/lang/String;)V
+
+    const-string v0, "com.bbk.launcher2"
+
+    invoke-virtual {p0, v0}, Landroid/content/Intent;->setPackage(Ljava/lang/String;)Landroid/content/Intent;
+
+    move-result-object p0
+
+    invoke-virtual {p1, p0}, Landroid/content/Context;->sendBroadcast(Landroid/content/Intent;)V"""
+assert hsc_src.count(hsc_anchor) == 1, "HomeStore$Companion.ask anchor not uniquely found"
+hsc_patch = """    .line 47
+    invoke-static {p1}, Lio/github/genie/originos/Os6Contract;->askHome(Landroid/content/Context;)V"""
+hsc_path.write_text(hsc_src.replace(hsc_anchor, hsc_patch, 1), encoding="utf-8")
+
+arrays_path = apk_dir / "res/values/arrays.xml"
+arr_src = arrays_path.read_text(encoding="utf-8")
+if "com.android.launcher3" not in arr_src:
+    arr_anchor = "        <item>com.bbk.launcher2</item>"
+    assert arr_src.count(arr_anchor) == 1, "arrays.xml scope anchor not uniquely found"
+    arrays_path.write_text(
+        arr_src.replace(arr_anchor, arr_anchor + "\n        <item>com.android.launcher3</item>", 1),
+        encoding="utf-8",
+    )
+
 # 1e. Patch SettingsActivity.smali:
 #     - attachBaseContext() -> AppLocale.wrap()
 #     - header row -> AppLocale.addHeader(v7, v1)
@@ -274,9 +399,18 @@ assert ".method protected onDestroy(" not in s_src
 s_src = s_src + extra_methods
 settings_path.write_text(s_src, encoding="utf-8")
 
-# 1g. Add INTERNET + REQUEST_INSTALL_PACKAGES permissions and UpdateFileProvider to AndroidManifest.xml
+# 1g. Add INTERNET + REQUEST_INSTALL_PACKAGES permissions, launcher <queries>, and UpdateFileProvider
 manifest_path = apk_dir / "AndroidManifest.xml"
 mf = manifest_path.read_text(encoding="utf-8")
+if 'android:name="com.android.launcher3"' not in mf:
+    assert "</queries>" in mf
+    mf = mf.replace(
+        "    </queries>",
+        '        <package android:name="com.bbk.launcher2"/>\n'
+        '        <package android:name="com.android.launcher3"/>\n'
+        '    </queries>',
+        1,
+    )
 perms = ""
 if "android.permission.INTERNET" not in mf:
     perms += '<uses-permission android:name="android.permission.INTERNET"/>\n    '
@@ -700,7 +834,7 @@ gs_path.write_text(gs_src, encoding="utf-8")
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
 strings = strings_path.read_text(encoding="utf-8")
 old_desc = "Genie app open/close animation for the OriginOS 7 launcher"
-new_desc = "Genie app open/close animation for OriginOS 5, 6, 7 &amp; Global FuntouchOS 15"
+new_desc = "Genie app open/close animation for OriginOS 5, 6 (CN &amp; Global) &amp; 7"
 assert old_desc in strings, "Expected description string not found"
 extra_en = """    <string name="force_stop_launcher">Force stop launcher</string>
     <string name="force_stop_note">Restarts the system launcher and returns to the home screen. Useful after updating the module or if an animation gets stuck.</string>
@@ -755,7 +889,7 @@ LOCALES = {
     <string name="both">Cửa sổ</string>
     <string name="closing">Khi đóng ứng dụng</string>
     <string name="corners">Bo góc</string>
-    <string name="description">Hiệu ứng mở/đóng ứng dụng kiểu Genie cho OriginOS 5, 6, 7 &amp; FuntouchOS 15 Quốc tế</string>
+    <string name="description">Hiệu ứng mở/đóng ứng dụng kiểu Genie cho OriginOS 5, 6 (Nội địa &amp; Quốc tế) &amp; 7</string>
     <string name="disconnected">Trình khởi chạy chưa thể đọc các cài đặt này. Hãy bật mô-đun này trong LSPosed cho trình khởi chạy hệ thống, sau đó mở lại màn hình này.</string>
     <string name="dramatic">Mạnh</string>
     <string name="genie">Hiệu ứng Genie</string>
@@ -820,7 +954,7 @@ LOCALES = {
     <string name="both">Окно</string>
     <string name="closing">Закрытие приложения</string>
     <string name="corners">Скругление углов</string>
-    <string name="description">Анимация «Джинн» для OriginOS 5, 6, 7 (CN) и Global FuntouchOS 15</string>
+    <string name="description">Анимация «Джинн» для OriginOS 5, 6 (CN и Global) и 7</string>
     <string name="disconnected">Лаунчер пока не может прочитать эти настройки. Включите этот модуль в LSPosed для системного лаунчера и откройте экран снова.</string>
     <string name="dramatic">Ярко</string>
     <string name="genie">Анимация «Джинн»</string>
@@ -885,7 +1019,7 @@ LOCALES = {
     <string name="both">窗口</string>
     <string name="closing">关闭应用</string>
     <string name="corners">圆角大小</string>
-    <string name="description">适用于 OriginOS 5、6、7 国行及 FuntouchOS 15 国际版桌面的神奇效果动画</string>
+    <string name="description">适用于 OriginOS 5、6（国行及国际版）与 7 桌面的神奇效果动画</string>
     <string name="disconnected">桌面暂时无法读取这些设置。请在 LSPosed 中为系统桌面启用此模块，然后重新打开此页面。</string>
     <string name="dramatic">夸张</string>
     <string name="genie">神奇效果动画</string>
@@ -950,7 +1084,7 @@ LOCALES = {
     <string name="both">視窗</string>
     <string name="closing">關閉應用程式</string>
     <string name="corners">圓角大小</string>
-    <string name="description">適用於 OriginOS 5、6、7 陸版及 FuntouchOS 15 國際版桌面的神奇效果動畫</string>
+    <string name="description">適用於 OriginOS 5、6（陸版及國際版）與 7 桌面的神奇效果動畫</string>
     <string name="disconnected">桌面暫時無法讀取這些設定。請在 LSPosed 中為系統桌面啟用此模組，然後重新開啟此頁面。</string>
     <string name="dramatic">誇張</string>
     <string name="genie">神奇效果動畫</string>
@@ -1073,8 +1207,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.8.5-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10805").strip()
+app_version = os.environ.get("APP_VERSION", "1.8.6-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10806").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

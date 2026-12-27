@@ -64,6 +64,14 @@ public final class LauncherContract {
     ConcurrentHashMap<Class<?>, List<Field>> pacedFields;
 
     static final class IconAccess {
+        final Method controller;
+        final Method item;
+        final Method info;
+        final Field bitmap;
+        final Field content;
+        final Method floating;
+        final Method view;
+
         public IconAccess(
                 Method controller,
                 Method item,
@@ -71,20 +79,59 @@ public final class LauncherContract {
                 Field bitmap,
                 Field content,
                 Method floating,
-                Method view) {}
+                Method view) {
+            this.controller = controller;
+            this.item = item;
+            this.info = info;
+            this.bitmap = bitmap;
+            this.content = content;
+            this.floating = floating;
+            this.view = view;
+        }
     }
 
     final class Springs {
+        Class<?> owner;
+        Class<?> rects;
+        Field rect;
+        Field alpha;
+        Field radius;
+        Field from;
+        Field to;
+        Field iconStart;
+        List<Field> springs;
+
         public Springs(String owner, String rects, String value) {}
+
+        Springs(
+                Class<?> owner,
+                Class<?> rects,
+                Field rect,
+                Field alpha,
+                Field radius,
+                Field from,
+                Field to,
+                Field iconStart,
+                List<Field> springs) {
+            this.owner = owner;
+            this.rects = rects;
+            this.rect = rect;
+            this.alpha = alpha;
+            this.radius = radius;
+            this.from = from;
+            this.to = to;
+            this.iconStart = iconStart;
+            this.springs = springs;
+        }
     }
 
     public static final class Launch {
         private final RectF from;
-        private final RectF to;
-        private final float fromRadius;
-        private final float toRadius;
         private final float fromAlpha;
+        private final float fromRadius;
         private final LegSpec leg;
+        private final RectF to;
+        private final float toRadius;
 
         public Launch(RectF from, RectF to, float fromRadius, float toRadius, float fromAlpha, LegSpec leg) {
             this.from = from;

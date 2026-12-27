@@ -4,7 +4,7 @@
 
 # OriginGenie OS6
 
-**Fluid Genie app open &amp; close animation — automatic Dual-ROM support for China (OriginOS 5/6/7) &amp; Global (FuntouchOS 15 / OriginOS Global)**
+**Fluid Genie app open &amp; close animation — automatic Dual-ROM support for China (OriginOS 5/6/7 · `com.bbk.launcher2`) &amp; Global (OriginOS 6 Global · `com.android.launcher3`)**
 
 [Tiếng Việt](README.md) · 🌐 **English** · [简体中文](README.zh.md) · [Русский](README.ru.md)
 
@@ -12,7 +12,7 @@
 [![Downloads](https://img.shields.io/github/downloads/huyzxr/OriginGenie-OS6/total?style=for-the-badge&color=2D6BFF&label=Downloads)](https://github.com/huyzxr/OriginGenie-OS6/releases)
 [![License](https://img.shields.io/github/license/huyzxr/OriginGenie-OS6?style=for-the-badge&color=B43CF0&label=License)](LICENSE)
 <br>
-![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%2015%2B-34C759?style=flat-square&logo=android&logoColor=white)
+![ROM](https://img.shields.io/badge/ROM-CN%20OriginOS%205%C2%B76%C2%B77%20%7C%20Global%20OS%206-34C759?style=flat-square&logo=android&logoColor=white)
 ![LSPosed](https://img.shields.io/badge/LSPosed-System%20Launcher-FF9500?style=flat-square)
 ![Languages](https://img.shields.io/badge/Languages-VI%20%C2%B7%20EN%20%C2%B7%20%E4%B8%AD%20%C2%B7%20RU-30B0C7?style=flat-square)
 
@@ -22,15 +22,15 @@
 
 ---
 
-**OriginGenie OS6** ports and enhances the **OriginGenie 1.8** LSPosed module (originally built for OriginOS 7 by `@proshiv85-byte`) so **one single APK** automatically hooks both **China ROMs (OriginOS 5, 6, 7)** and **Global ROMs (FuntouchOS 15 &amp; OriginOS Global)** on vivo / iQOO devices — adding a 1-tap Force Stop Launcher button, 4-language UI switching, SmoothOrigin download, and live GitHub in-app updates.
+**OriginGenie OS6** ports and enhances the **OriginGenie 1.8** LSPosed module (originally built for OriginOS 7 by `@proshiv85-byte`) so **one single APK** automatically hooks both **China ROMs (OriginOS 5, 6, 7 — `com.bbk.launcher2`)** and **Global ROMs (OriginOS 6 Global — `com.android.launcher3`)** on vivo / iQOO devices — adding a 1-tap Force Stop Launcher button, 4-language UI switching, SmoothOrigin download, and live GitHub in-app updates.
 
-> 📱 Verified on both **China OriginOS 6** (`com.bbk.launcher2 16.0.0.811` · Android 16 · iQOO Z9 Turbo) and **Global FuntouchOS 15 / OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
+> 📱 Bytecode-verified on all three platforms: **China OriginOS 6** (`com.bbk.launcher2 16.0.0.811` · Android 16), **Global OriginOS 6** (`com.android.launcher3 16.0.0.830` · Android 16 · `overseas=1`), and **OriginOS 5** (`com.bbk.launcher2 15.0.1.690` · Android 15) · LSPosed.
 
 ## ✨ Features
 
 | | |
 | :--- | :--- |
-| 🌏 **China &amp; Global ROM Auto-Hook (v1.8.5)** | Single APK automatically detects ROM region (`ro.vivo.product.overseas`) and `com.bbk.launcher2` engine: China ROMs (OriginOS 5/6/7) and Global ROMs (FuntouchOS 15 `15.0.1.690` &amp; OriginOS Global) hook automatically with accurate `unfilteredApps` target filtering and universal R8 structural discovery. |
+| 🌏 **China &amp; Global ROM Auto-Hook (v1.8.6)** | Single APK supports both launcher packages (`com.bbk.launcher2` for China OriginOS 5/6/7 and `com.android.launcher3` for Global OriginOS 6 `16.0.0.830`): auto-matches `gdt.gdm`/`gdh.gdj` fast path + custom `gda..gdz` R8 dictionary discovery, dual LSPosed scope, `HomeStore`, and Force Stop Launcher. |
 | 🌊 **Fluid Genie Animation** | Cubic-Bézier window warp during app open &amp; close with mid-flight reversal support. |
 | 🚀 **Smooth Engine v1.8.2 (Zero Visual Loss)** | Scanline-adaptive factorized AGSL shader (4–8× lighter GPU on full-screen frames, full 8-tap AA in the Genie neck), non-blocking `SyncFence` handoff, 45s warm `HardwareBuffer` pool, 60/90/120/144Hz/LTPO dynamic lookahead, and leak-free `Bitmap`/`Transaction` cleanup. |
 | 🎛️ **4 Presets &amp; Fine Sliders** | Subtle / Standard / Snappy / Dramatic presets plus per-direction Speed, Bend, Stretch, Lift, and Corner tuning with live preview. |
@@ -40,16 +40,17 @@
 
 ## 🧩 Dual-ROM Auto-Hook Architecture (`Os6Contract` + `Os5Contract`)
 
-Both China and Global vivo/iQOO ROMs share package `com.bbk.launcher2` while differing in transition engines and R8 obfuscation. The module automatically resolves across all three tiers with zero manual toggle:
+China ROMs ship `com.bbk.launcher2` while **Global OriginOS 6** ships **`com.android.launcher3`** with vivo's custom `gda..gdz` ProGuard/R8 dictionary. The module automatically resolves all four tiers with zero manual toggle:
 
 1. **China OriginOS 7 Upstream**: verifies `WindowVTransition`, `u.j`, and `u.m.m(Object):int`; when present, upstream resolution runs untouched.
-2. **China &amp; Global OriginOS 6 (`Os6Contract.java`)**: verified 51/51 symbol fast path on `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j`) + hardened structural auto-discovery from `apptransition.sfanim.*` (handles renamed classes/fields across Global `16.x` builds).
-3. **Global FuntouchOS 15 &amp; China OriginOS 5 (`Os5Contract.java`)**: dedicated adapter for `com.bbk.launcher2.quickstepAppTransition.remote.*` (verified on Global `15.0.1.690`: `remote.b`, `j$c`, `LauncherAppTransition`, `mSpringParams[24]`, smart `unfilteredApps` target filtering skipping wallpaper/system bars/split fake tasks, thread-safe `IconController`) + structural auto-discovery for other `15.x` builds.
+2. **China OriginOS 6 (`com.bbk.launcher2`)**: verified 51/51 symbol fast path on `16.0.0.811` (`n.n`, `n.k`, `n.j`, `n.p`, `n.l`, `n.a`, `n.d`, `f.j`).
+3. **Global OriginOS 6 (`com.android.launcher3`)**: verified 51/51 symbol fast path on `16.0.0.830` (`gdt.gdm`, `gdt.gdj`, `gdt.gdi`, `gdt.gdo`, `gdt.gdk`, `gdt.gda`, `gdt.gdd`, `gdh.gdj`) + structural auto-discovery from `apptransition.sfanim.*` supporting custom `gd*` prefixes across other Global/CN `16.x` builds.
+4. **OriginOS 5 (`com.bbk.launcher2` · `Os5Contract.java`)**: dedicated adapter for `com.bbk.launcher2.quickstepAppTransition.remote.*` (verified on `15.0.1.690`: `remote.b`, `j$c`, `LauncherAppTransition`, `mSpringParams[24]`, smart `unfilteredApps` target filtering, thread-safe `IconController`) + structural auto-discovery for other `15.x` builds.
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-1.8.5-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
-2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Launcher** (`com.bbk.launcher2`).
+1. Download **`OriginGenie-1.8.6-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Home Screen** (China ROM: `com.bbk.launcher2` · Global ROM: `com.android.launcher3` — both are pre-listed in recommended scope).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
 ## 🛠️ Build from Source
@@ -60,7 +61,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-1.8.5-OS5-6-7.apk
+# Output: dist/OriginGenie-1.8.6-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits
