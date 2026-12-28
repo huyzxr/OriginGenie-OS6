@@ -1324,7 +1324,7 @@ fi_helpers = """
 """
 fi_path.write_text(fi_src + fi_helpers, encoding="utf-8")
 
-# 1h-2c. GenieController.smali: zero-reflection MethodHandle getProgress() invoker
+# 1h-2c. GenieController.smali: non-blocking async getProgress() poller (genie-sync)
 gc_path = apk_dir / "smali/io/github/genie/originos/GenieController.smali"
 gc_src = gc_path.read_text(encoding="utf-8")
 gc_prog_old = """.method private static final _init_$lambda$1(Lio/github/genie/originos/LauncherContract;I)F
@@ -1369,7 +1369,7 @@ gc_prog_new = """.method private static final _init_$lambda$1(Lio/github/genie/o
 
     move-result-object p0
 
-    invoke-static {p0, p1}, Lio/github/genie/originos/GeniePerf;->invokeProgress(Ljava/lang/reflect/Method;I)F
+    invoke-static {p0, p1}, Lio/github/genie/originos/GeniePerf;->pollProgress(Ljava/lang/reflect/Method;I)F
 
     move-result p0
 
@@ -1806,16 +1806,144 @@ gs_begin_old = """.method private static final begin$lambda$0(Lio/github/genie/o
     .locals 2
 
     .line 164
-    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;
+
+    move-result-object v0
+
+    move-object v1, p0
+
+    check-cast v1, Landroid/view/Choreographer$VsyncCallback;
+
+    invoke-virtual {v0, v1}, Landroid/view/Choreographer;->postVsyncCallback(Landroid/view/Choreographer$VsyncCallback;)V
+
+    iput-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;
+
+    .line 165
+    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->grab()V
+
+    return-void
+.end method"""
 gs_begin_new = """.method private static final begin$lambda$0(Lio/github/genie/originos/GenieSession;)V
     .locals 2
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onAnimationBegin(Ljava/lang/Object;)V
 
+    iget v0, p0, Lio/github/genie/originos/GenieSession;->handle:I
+
+    invoke-static {v0}, Lio/github/genie/originos/GeniePerf;->resetProgress(I)V
+
     .line 164
-    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;
+
+    move-result-object v0
+
+    move-object v1, p0
+
+    check-cast v1, Landroid/view/Choreographer$VsyncCallback;
+
+    invoke-virtual {v0, v1}, Landroid/view/Choreographer;->postVsyncCallback(Landroid/view/Choreographer$VsyncCallback;)V
+
+    iput-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_do_grab
+
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    if-eqz v0, :cond_do_grab
+
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
+
+    if-eqz v0, :cond_do_grab
+
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_skip_grab
+
+    :cond_do_grab
+    .line 165
+    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->grab()V
+
+    :cond_skip_grab
+    return-void
+.end method"""
 assert gs_src.count(gs_begin_old) == 1, "GenieSession.begin$lambda$0 anchor not uniquely found"
 gs_src = gs_src.replace(gs_begin_old, gs_begin_new, 1)
+
+# 1h-5a2. GenieSession.grab$lambda$1(): abort queued stale captures for already ended/stock sessions
+gs_grab_l1_old = """.method private static final grab$lambda$1(Lio/github/genie/originos/GenieSession;Landroid/view/SurfaceControl;Z)V
+    .locals 5
+
+    .line 371"""
+gs_grab_l1_new = """.method private static final grab$lambda$1(Lio/github/genie/originos/GenieSession;Landroid/view/SurfaceControl;Z)V
+    .locals 5
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_cap_go
+
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    :try_start_chk
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    if-nez v1, :cond_cap_dead
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+    :try_end_chk
+    .catchall {:try_start_chk .. :try_end_chk} :catchall_chk
+
+    if-nez v1, :cond_cap_dead
+
+    monitor-exit v0
+
+    goto :cond_cap_go
+
+    :cond_cap_dead
+    monitor-exit v0
+
+    return-void
+
+    :catchall_chk
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
+
+    :cond_cap_go
+    .line 371"""
+assert gs_src.count(gs_grab_l1_old) == 1, "GenieSession.grab$lambda$1 anchor not uniquely found"
+gs_src = gs_src.replace(gs_grab_l1_old, gs_grab_l1_new, 1)
+
+# 1h-5a3. GenieSession.captured(): immediately recycle discarded 5.8 MB Bitmap when ended || stock
+gs_cap_drop_old = """    .line 380
+    :cond_5
+    :goto_0
+    monitor-exit v0
+
+    return-void"""
+gs_cap_drop_new = """    .line 380
+    :cond_5
+    :goto_0
+    monitor-exit v0
+
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->recycleIfBitmap(Ljava/lang/Object;)V
+
+    return-void"""
+assert gs_src.count(gs_cap_drop_old) == 1, "GenieSession.captured discarded-bitmap anchor not uniquely found"
+gs_src = gs_src.replace(gs_cap_drop_old, gs_cap_drop_new, 1)
 
 # 1h-5b. GenieSession.attach(): on held=true handover (!opening && previous != null), let inherit() run first
 gs_attach_grab_old = """    :cond_3
@@ -2015,6 +2143,10 @@ gs_fin_new = """.method private static final finish$lambda$0(Lio/github/genie/or
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onAnimationEnd(Ljava/lang/Object;)V
 
+    iget v0, p0, Lio/github/genie/originos/GenieSession;->handle:I
+
+    invoke-static {v0}, Lio/github/genie/originos/GeniePerf;->cancelProgress(I)V
+
     .line 528
     iget-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;"""
 assert gs_src.count(gs_fin_old) == 1, "GenieSession.finish$lambda$0 anchor not uniquely found"
@@ -2105,7 +2237,37 @@ gs_inh_new = """    iget-object v1, v0, Lio/github/genie/originos/GenieSession;-
 
     iput-object v1, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
 
-    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V"""
+    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V
+
+    if-eqz v1, :cond_inh_keep_unseen
+
+    iget-boolean v1, v0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    if-eqz v1, :cond_inh_keep_unseen
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_inh_keep_unseen
+
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v1}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v1
+
+    if-nez v1, :cond_inh_keep_unseen
+
+    const/4 v1, 0x1
+
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    const/4 v1, 0x0
+
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->recapture:Z
+
+    :cond_inh_keep_unseen"""
 assert gs_src.count(gs_inh_old) == 1, "GenieSession.inherit anchor not uniquely found"
 gs_src = gs_src.replace(gs_inh_old, gs_inh_new, 1)
 
@@ -2385,7 +2547,7 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="engine_mode_title">Engine mode</string>
     <string name="engine_mode_orig">Unoptimized (1.8)</string>
     <string name="engine_mode_opt">Optimized</string>
-    <string name="engine_mode_desc_opt">Active: Ultra Smooth Engine v2.1 (single-pass analytic shader, zero-leak HardwareBuffer, deferred CanvasContext teardown, 6-slot rapid-switch pool, zero close Frame-0 stall, 120/144 Hz triple-buffer, Config/Icon caches &amp; crisp StatusBar). Applies on next app open.</string>
+    <string name="engine_mode_desc_opt">Active: Ultra Smooth Engine v2.2 (non-blocking async SurfaceFlinger progress poller, nice=-10 Vivo priority parity, dead-session capture cancellation, zero discarded-capture leak &amp; lean VRAM caps, single-pass analytic shader, 6-slot pool &amp; crisp StatusBar). Applies on next app open.</string>
     <string name="engine_mode_desc_orig">Active: Original 1.8 engine (13-fetch loop shader, no ADPF, fixed 18 ms lookahead, -4 priority, full-tail overlay). Open an app to compare.</string>
     <string name="engine_toast_opt">Switched to Optimized mode — open an app to compare</string>
     <string name="engine_toast_orig">Switched to Unoptimized (original 1.8) — open an app to compare</string>
@@ -2461,7 +2623,7 @@ LOCALES = {
     <string name="engine_mode_title">Chế độ động cơ</string>
     <string name="engine_mode_orig">Chưa tối ưu (gốc)</string>
     <string name="engine_mode_opt">Đã tối ưu</string>
-    <string name="engine_mode_desc_opt">Đang bật: Ultra Smooth Engine v2.1 (shader giải tích 1 pass, chống rò rỉ HardwareBuffer &amp; GC, hoãn hủy CanvasContext khi đang chạy hoạt ảnh, pool 6 slot đóng mở nhanh, bỏ trễ khung hình đầu khi đóng, cache Config/Icon &amp; thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
+    <string name="engine_mode_desc_opt">Đang bật: Ultra Smooth Engine v2.2 (đọc tiến trình SurfaceFlinger bất đồng bộ không chặn 120 Hz, ưu tiên luồng nice=-10 ngang Launcher, hủy chụp phiên cũ &amp; tái chế tức thì bộ đệm thừa chống bão GC khi đóng mở nhiều app liên tục, shader 1 pass &amp; thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
     <string name="engine_mode_desc_orig">Đang bật: Bản gốc 1.8 chưa tối ưu (shader 13-fetch, không ADPF, lookahead 18 ms cố định, ưu tiên -4, overlay phủ hết hoạt ảnh). Mở app để so sánh trực tiếp.</string>
     <string name="engine_toast_opt">Đã bật chế độ Đã tối ưu — mở app để cảm nhận</string>
     <string name="engine_toast_orig">Đã bật bản gốc Chưa tối ưu — mở app để so sánh</string>
@@ -2533,7 +2695,7 @@ LOCALES = {
     <string name="engine_mode_title">Режим движка</string>
     <string name="engine_mode_orig">Без оптимизации</string>
     <string name="engine_mode_opt">Оптимизировано</string>
-    <string name="engine_mode_desc_opt">Активно: Ultra Smooth v2.1 (однопроходный шейдер, закрытие HardwareBuffer без утечек и GC, отложенное закрытие CanvasContext, 6-слотовый пул, без задержки 1-го кадра при закрытии, кэш Config/Icon и чёткая строка состояния). Применится при следующем открытии.</string>
+    <string name="engine_mode_desc_opt">Активно: Ultra Smooth v2.2 (неблокирующий асинхронный опрос SurfaceFlinger, приоритет nice=-10 на уровне лаунчера, отмена захватов завершённых сессий и мгновенная очистка VRAM без шторма GC при быстром переключении приложений, однопроходный шейдер и чёткая строка состояния). Применится при следующем открытии.</string>
     <string name="engine_mode_desc_orig">Активно: оригинал 1.8 без оптимизации (13-fetch шейдер, без ADPF, фикс. 18 мс lookahead, приоритет -4). Откройте приложение для сравнения.</string>
     <string name="engine_toast_opt">Включён режим «Оптимизировано» — откройте приложение</string>
     <string name="engine_toast_orig">Включён оригинал «Без оптимизации» — откройте приложение</string>
@@ -2605,7 +2767,7 @@ LOCALES = {
     <string name="engine_mode_title">引擎模式</string>
     <string name="engine_mode_orig">未优化（原版）</string>
     <string name="engine_mode_opt">已优化</string>
-    <string name="engine_mode_desc_opt">当前：Ultra Smooth 2.1 引擎（单遍解析着色器、零泄漏 HardwareBuffer、动画期间延迟销毁 CanvasContext、6 槽快速切换缓冲池、关闭零首帧延迟、Config/图标缓存与清晰状态栏交接）。下次打开应用立即生效。</string>
+    <string name="engine_mode_desc_opt">当前：Ultra Smooth 2.2 引擎（非阻塞异步 SurfaceFlinger 进度轮询、nice=-10 与桌面同级优先级、取消过期截屏并即时回收冗余显存防连切 GC 卡顿、单遍解析着色器与清晰状态栏交接）。下次打开应用立即生效。</string>
     <string name="engine_mode_desc_orig">当前：原版 1.8 未优化引擎（13 采样循环着色器、无 ADPF、固定 18 ms 前瞻、-4 优先级、全程覆盖层）。下次打开应用可直接对比。</string>
     <string name="engine_toast_opt">已切换至「已优化」模式 — 打开应用即可体验</string>
     <string name="engine_toast_orig">已切换至「未优化（原版）」— 打开应用即可对比</string>
@@ -2677,7 +2839,7 @@ LOCALES = {
     <string name="engine_mode_title">引擎模式</string>
     <string name="engine_mode_orig">未最佳化（原版）</string>
     <string name="engine_mode_opt">已最佳化</string>
-    <string name="engine_mode_desc_opt">目前：Ultra Smooth 2.1 引擎（單遍解析著色器、零洩漏 HardwareBuffer、動畫期間延遲銷毀 CanvasContext、6 槽快速切換緩衝池、關閉零首幀延遲、Config/圖示快取與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
+    <string name="engine_mode_desc_opt">目前：Ultra Smooth 2.2 引擎（非阻塞非同步 SurfaceFlinger 進度輪詢、nice=-10 與桌面同級優先順序、取消過期截圖並即時回收冗餘顯存防連切 GC 卡頓、單遍解析著色器與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
     <string name="engine_mode_desc_orig">目前：原版 1.8 未最佳化引擎（13 取樣迴圈著色器、無 ADPF、固定 18 ms 前瞻、-4 優先級、全程覆蓋層）。下次開啟應用程式可直接對比。</string>
     <string name="engine_toast_opt">已切換至「已最佳化」模式 — 開啟應用程式即可體驗</string>
     <string name="engine_toast_orig">已切換至「未最佳化（原版）」— 開啟應用程式即可對比</string>
@@ -2757,8 +2919,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.1.1-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20101").strip()
+app_version = os.environ.get("APP_VERSION", "2.2.0-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20200").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

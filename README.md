@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **Tự động hook ROM Nội địa &amp; Quốc tế** | Một APK duy nhất tự nhận diện đúng tên gói &amp; engine launcher: máy Nội địa (`com.bbk.launcher2` · OriginOS 5/6/7) tự hook nhánh Nội địa, máy Quốc tế (`com.android.launcher3` · OriginOS 6 Global `16.0.0.830`) tự hook nhánh Quốc tế (`gdt.gdm` / `gdh.gdj` + tự dò từ điển R8 `gda..gdz`), đồng thời tự cập nhật phạm vi LSPosed, `HomeStore` và nút Buộc dừng launcher cho cả 2 gói. |
 | 🌊 **Hiệu ứng Genie mượt mà** | Biến dạng cửa sổ theo đường cong Bézier khi mở/đóng ứng dụng, hỗ trợ đảo chiều mượt khi vuốt ngắt quãng giữa chừng. |
-| 🚀 **Ultra Smooth Engine v2.1.0 + Công tắc So sánh A/B (Bản gốc ↔ Đã tối ưu)** | Tích hợp công tắc **Chưa tối ưu (gốc 1.8) / Đã tối ưu** đổi tức thì ngay trong app không cần khởi động lại launcher để so sánh trực tiếp. Chế độ tối ưu giữ nguyên 100% hình ảnh Genie: **shader giải tích 1 pass** (`drawRect` bỏ đa giác lõm `drawPath` & mask FBO), **đóng `HardwareBuffer` ngay sau `asBitmap()`** chặn triệt để rò rỉ `CloseGuard` & bão `NativeAlloc GC` 1.3 giây khi đóng mở liên tục, **hoãn hủy `CanvasContext` khi đang chạy hoạt ảnh + pool 6 slot** thu hồi tức thì, **bỏ trễ Frame 0 khi đóng app** + cắt 75% số lần chụp SurfaceFlinger khi mở, **triple-buffer 120/144 Hz** cập nhật `drawing=false` tức thì, **cache `Config` & `FlyingIcon`**, tắt tick `Choreographer` ma, **ADPF đúng luồng `RenderThread` (`nice=-4`)** và bàn giao sớm thanh trạng thái sắc nét. |
+| 🚀 **Ultra Smooth Engine v2.2.0 + Công tắc So sánh A/B (Bản gốc ↔ Đã tối ưu)** | Tích hợp công tắc **Chưa tối ưu (gốc 1.8) / Đã tối ưu** đổi tức thì ngay trong app không cần khởi động lại launcher để so sánh trực tiếp. Chế độ tối ưu giữ nguyên 100% hình ảnh Genie: **đọc tiến trình SurfaceFlinger bất đồng bộ (`genie-sync`)** triệt tiêu đứng hình 33–91 ms khi đóng mở nhiều app liên tục, **ưu tiên luồng `nice=-10` ngang Vivo Launcher & `-4` cho luồng chụp**, **hủy chụp phiên cũ + tái chế tức thì bộ đệm thừa & đóng mọi `HardwareBuffer`** chặn bão `NativeAlloc GC`, **shader giải tích 1 pass**, **hoãn hủy `CanvasContext` + pool 6 slot**, **triple-buffer 120/144 Hz**, **cache `Config` & `FlyingIcon`**, **ADPF đúng luồng HWUI `RenderThread`** và bàn giao sớm thanh trạng thái sắc nét. |
 | 🎛️ **4 preset &amp; thanh trượt chi tiết** | Chọn nhanh **Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật** hoặc chỉnh riêng tốc độ, độ cong, độ kéo giãn, độ cao bật về và bo góc kèm bản xem trước trực tiếp. |
 | 🔄 **Buộc dừng launcher 1 chạm** | Nút buộc dừng `com.bbk.launcher2` tích hợp ngay trong app với cơ chế 2 lớp (Root `su` → Broadcast xác thực danh tính `setShareIdentityEnabled(true)` sang launcher đã hook), sau đó tự quay về màn hình chính. |
 | 🌐 **4 ngôn ngữ tích hợp** | **Tiếng Việt · English · 中文 (Giản thể &amp; Phồn thể) · Русский** — đổi trực tiếp trong app không cần đổi ngôn ngữ hệ thống. |
@@ -49,7 +49,7 @@ ROM Nội địa dùng gói `com.bbk.launcher2`, trong khi **OriginOS 6 Quốc t
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-2.1.1-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-2.2.0-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **Màn hình chính hệ thống** (máy Nội địa: `com.bbk.launcher2` · máy Quốc tế: `com.android.launcher3` — cả 2 đều tự hiện sẵn trong phạm vi khuyến nghị).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -61,7 +61,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-2.1.1-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-2.2.0-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công
