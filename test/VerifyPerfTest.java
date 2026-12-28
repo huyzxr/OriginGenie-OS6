@@ -12,9 +12,7 @@ public final class VerifyPerfTest {
         testCubicBoundsExact();
         testPerSlotAdpfAndCrop();
         testMethodHandleProgress();
-        testAsyncProgressPollerV22();
         testShouldRecapture();
-        testRapidSwitchingV21Fixes();
         testOpeningHandoffFlatCheck();
         testEngineModeAbToggle();
         testLookaheadSeconds();
@@ -227,11 +225,11 @@ public final class VerifyPerfTest {
         GeniePerf.forgetSlot(slot2);
         check(GeniePerf.peekSlotCropBoundsForTest(slot1) == null, "forgotten slot cleaned up");
 
-        // Rapid-switch pool spare cap is 6 in Optimized mode
+        // Adaptive FramePool spare cap on invalid release fences
         GeniePerf.resetAdaptivePoolForTest();
-        check(GeniePerf.poolMaxSpare() == 6, "optimized rapid-switch spare cap is 6");
+        check(GeniePerf.poolMaxSpare() == 3, "default optimized spare cap is 3");
         GeniePerf.markInvalidReleaseFence();
-        check(GeniePerf.poolMaxSpare() == 6, "optimized spare cap stays 6");
+        check(GeniePerf.poolMaxSpare() == 5, "adapts to 5 slots when invalid release fence seen");
         GeniePerf.resetAdaptivePoolForTest();
     }
 
@@ -253,93 +251,6 @@ public final class VerifyPerfTest {
         }
     }
 
-    private static volatile float fakeDynamicProgress = 0.0f;
-    private static volatile boolean fakeProgressThrow = false;
-    private static volatile int fakeProgressCalls = 0;
-
-    public static float fakeStatefulProgress(int handle) {
-        fakeProgressCalls++;
-        if (fakeProgressThrow) {
-            throw new IllegalStateException("sfanim error " + handle);
-        }
-        return fakeDynamicProgress;
-    }
-
-    private static void testAsyncProgressPollerV22() {
-        try {
-            java.lang.reflect.Method m = VerifyPerfTest.class.getMethod("fakeStatefulProgress", int.class);
-            GeniePerf.setOptimized(true);
-            GeniePerf.clearAllProgressStates();
-
-            java.util.ArrayDeque<Runnable> queue = new java.util.ArrayDeque<>();
-            long[] lastDelay = new long[]{-1L};
-            GeniePerf.ProgressScheduler manual = (delayMs, task) -> {
-                lastDelay[0] = delayMs;
-                queue.addLast(task);
-                return true;
-            };
-
-            // Tick 1: non-blocking immediately returns -1.0f and queues poll with 0 ms delay
-            fakeDynamicProgress = 0.05f;
-            fakeProgressThrow = false;
-            fakeProgressCalls = 0;
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), -1.0f, 1e-6, "tick 1 returns -1.0f");
-            check(queue.size() == 1 && lastDelay[0] == 0L, "first poll scheduled immediately");
-
-            // While IPC is still in-flight (e.g. SF stalled 50ms!), subsequent ticks NEVER block and NEVER double-queue
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), -1.0f, 1e-6, "in-flight tick 2 returns -1.0f");
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), -1.0f, 1e-6, "in-flight tick 3 returns -1.0f");
-            check(queue.size() == 1, "coalesced to at most 1 in-flight poll per handle");
-
-            // IPC finishes on genie-sync thread -> next tick receives 0.05f and schedules mid-frame poll
-            queue.pollFirst().run();
-            check(fakeProgressCalls == 1, "exact 1 IPC call");
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), 0.05f, 1e-6, "fresh progress delivered");
-            check(queue.size() == 1 && lastDelay[0] >= 2L && lastDelay[0] <= 8L,
-                    "fast IPC schedules mid-frame delay: " + lastDelay[0]);
-
-            // Poll #2 completes with 0.14f -> next tick delivers 0.14f
-            fakeDynamicProgress = 0.14f;
-            queue.pollFirst().run();
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), 0.14f, 1e-6, "second progress delivered");
-
-            // Cancelling a dead session causes queued poll to skip IPC completely!
-            int beforeCancel = fakeProgressCalls;
-            GeniePerf.cancelProgress(7);
-            queue.pollFirst().run();
-            check(fakeProgressCalls == beforeCancel, "cancelled session skips SF Binder IPC");
-
-            // Resetting a reused handle isolates from previous session's stale value
-            GeniePerf.resetProgress(7);
-            fakeDynamicProgress = 0.01f;
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), -1.0f, 1e-6, "reused handle starts fresh");
-            check(queue.size() == 1 && lastDelay[0] == 0L, "reused handle polls immediately");
-            queue.pollFirst().run();
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), 0.01f, 1e-6, "reused handle delivers new value");
-
-            // Exception propagation matches Original 1.8 (rethrows on genie thread so showStock() runs)
-            fakeProgressThrow = true;
-            queue.pollFirst().run();
-            boolean threw = false;
-            try {
-                GeniePerf.pollProgressWithScheduler(m, 7, manual);
-            } catch (IllegalStateException expected) {
-                threw = expected.getMessage().contains("sfanim error 7");
-            }
-            check(threw, "async error propagates cleanly to genie thread");
-
-            // Original 1.8 mode (!optimized) stays 100% synchronous
-            fakeProgressThrow = false;
-            fakeDynamicProgress = 0.66f;
-            GeniePerf.setOptimized(false);
-            approx(GeniePerf.pollProgressWithScheduler(m, 7, manual), 0.66f, 1e-6, "original 1.8 stays synchronous");
-            GeniePerf.setOptimized(true);
-            GeniePerf.clearAllProgressStates();
-        } catch (Throwable t) {
-            throw new AssertionError("testAsyncProgressPollerV22 failed", t);
-        }
-    }
-
     private static void testShouldRecapture() {
         // Seen + explicit recapture (leash adopted mid-animation) always runs immediately
         check(GeniePerf.shouldRecapture(true, false, true, 1, 0.99f), "adopted leash must recapture");
@@ -350,147 +261,19 @@ public final class VerifyPerfTest {
         check(GeniePerf.shouldRecapture(true, false, false, 1, 0.9f), "closing unseen tick 1");
         check(!GeniePerf.shouldRecapture(true, false, false, 2, 0.9f), "closing unseen throttled tick 2");
         check(GeniePerf.shouldRecapture(true, false, false, 4, 0.9f), "closing unseen retry tick 4");
-        // Opening before first seen frame (!seen): ticks 1 & 4 immediate, then every 6 ticks (10, 16, 22...)
+        // Opening before first seen frame (!seen): tick 1 immediate, then every 4 ticks EVEN IF recapture==true
         check(GeniePerf.shouldRecapture(true, true, false, 1, 0.1f), "unseen tick 1 immediate");
         check(!GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "unseen tick 2 throttled despite recapture=true");
         check(!GeniePerf.shouldRecapture(true, true, false, 3, 0.1f), "unseen tick 3 throttled despite recapture=true");
         check(GeniePerf.shouldRecapture(true, true, false, 4, 0.1f), "unseen tick 4 retry");
-        check(!GeniePerf.shouldRecapture(false, true, false, 8, 0.5f), "unseen tick 8 throttled under 6-tick cadence");
-        check(GeniePerf.shouldRecapture(false, true, false, 10, 0.9f), "unseen tick 10 retry");
-        check(GeniePerf.shouldRecapture(false, true, false, 16, 0.9f), "unseen tick 16 retry");
-        // Opening after seen: 2 smart checkpoints (ticks 14 & 28 while openness < 0.92f)
-        // cutting SurfaceFlinger compositor stalls by ~75% while still refreshing splash->UI & StatusBar
+        check(GeniePerf.shouldRecapture(false, true, false, 8, 0.9f), "unseen still probes at high openness");
+        // Opening after seen: refreshes smoothly every 6 ticks (even at openness > 0.80) so
+        // OriginOS 6's appStatusBar fade (0->1 over ~350 ms) never freezes dimly inside Genie overlay
         check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "seen tick 4 skipped");
-        check(!GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "seen tick 6 skipped");
-        check(!GeniePerf.shouldRecapture(false, true, true, 12, 0.4f), "seen tick 12 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 14, 0.4f), "seen tick 14 checkpoint");
-        check(!GeniePerf.shouldRecapture(false, true, true, 20, 0.6f), "seen tick 20 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 28, 0.85f), "seen tick 28 checkpoint");
-        check(!GeniePerf.shouldRecapture(false, true, true, 28, 0.95f), "seen tick 28 skipped near flat");
-        check(!GeniePerf.shouldRecapture(false, true, true, 36, 0.96f), "seen tick 36 skipped");
-    }
-
-    public static final class FakeCloseable implements AutoCloseable {
-        public int closeCount = 0;
-
-        @Override
-        public void close() {
-            closeCount++;
-        }
-    }
-
-    public static final class FakeScreenshotBuf {
-        private final FakeCloseable hb;
-        @SuppressWarnings("unused")
-        private final FakeCloseable mGainmap;
-        private final boolean throwOnAsBitmap;
-
-        public FakeScreenshotBuf(FakeCloseable hb, FakeCloseable gainmap, boolean throwOnAsBitmap) {
-            this.hb = hb;
-            this.mGainmap = gainmap;
-            this.throwOnAsBitmap = throwOnAsBitmap;
-        }
-
-        public FakeCloseable getHardwareBuffer() {
-            return hb;
-        }
-
-        public Object asBitmap() {
-            if (throwOnAsBitmap) throw new IllegalStateException("boom");
-            return null;
-        }
-    }
-
-    private static void testRapidSwitchingV21Fixes() {
-        // 1. HardwareBuffer.close() leak fix (mHardwareBuffer + mGainmap closed on normal, error & SecureContent)
-        try {
-            GeniePerf.setOptimized(true);
-            java.lang.reflect.Method asBmp = FakeScreenshotBuf.class.getMethod("asBitmap");
-
-            FakeCloseable hb1 = new FakeCloseable();
-            FakeCloseable gm1 = new FakeCloseable();
-            GeniePerf.extractBitmapAndClose(new FakeScreenshotBuf(hb1, gm1, false), asBmp);
-            check(hb1.closeCount >= 1, "mHardwareBuffer must close after asBitmap()");
-            check(gm1.closeCount == 1, "mGainmap must close after asBitmap()");
-
-            FakeCloseable hb2 = new FakeCloseable();
-            FakeCloseable gm2 = new FakeCloseable();
-            boolean threw = false;
-            try {
-                GeniePerf.extractBitmapAndClose(new FakeScreenshotBuf(hb2, gm2, true), asBmp);
-            } catch (Throwable expected) {
-                threw = true;
-            }
-            check(threw && hb2.closeCount >= 1 && gm2.closeCount == 1,
-                    "HardwareBuffers must close even when asBitmap() throws");
-
-            FakeCloseable hb3 = new FakeCloseable();
-            GeniePerf.closeScreenshotBuffer(new FakeScreenshotBuf(hb3, null, false));
-            check(hb3.closeCount >= 1, "SecureContent path closes HardwareBuffer");
-
-            // Original 1.8 mode preserves original unclosed behavior for A/B testing
-            GeniePerf.setOptimized(false);
-            FakeCloseable hb4 = new FakeCloseable();
-            GeniePerf.extractBitmapAndClose(new FakeScreenshotBuf(hb4, null, false), asBmp);
-            check(hb4.closeCount == 0, "Original 1.8 mode does not close wrapper");
-            GeniePerf.setOptimized(true);
-        } catch (Throwable t) {
-            throw new AssertionError("extractBitmapAndClose test failed", t);
-        }
-
-        // 1b. recycleIfBitmap ignores non-Bitmap objects cleanly
-        GeniePerf.recycleIfBitmap(null);
-        GeniePerf.recycleIfBitmap("not a bitmap");
-
-        // 2. Deferred Slot.close() during active animations (zero CanvasContext teardown mid-animation)
-        GeniePerf.setOptimized(true);
-        Object sess = new Object();
-        FramePool.Slot fakeSlot = new FramePool.Slot();
-        check(!GeniePerf.isAnimating(), "idle initially");
-        check(!GeniePerf.deferSlotCloseIfBusy(fakeSlot), "when idle, close runs immediately");
-        GeniePerf.onAnimationBegin(sess);
-        check(GeniePerf.isAnimating(), "animating while session active");
-        check(GeniePerf.deferSlotCloseIfBusy(fakeSlot), "slot close deferred while animating");
-        check(GeniePerf.deferredSlotCloseCountForTest() == 1, "1 slot queued for deferred close");
-        // Duplicate defer of same slot does not double-queue
-        check(GeniePerf.deferSlotCloseIfBusy(fakeSlot), "duplicate slot stays deferred");
-        check(GeniePerf.deferredSlotCloseCountForTest() == 1, "no duplicate slot queue entries");
-        GeniePerf.onAnimationEnd(sess);
-        check(!GeniePerf.isAnimating(), "idle after animation ends");
-        check(GeniePerf.deferredSlotCloseCountForTest() == 0, "deferred slot closes drained on idle");
-
-        // 3. Close Frame-0 probe skip (skipContentProbe)
-        GeniePerf.setOptimized(true);
-        check(GeniePerf.skipContentProbe(true, true, false), "already seen skips probe");
-        check(GeniePerf.skipContentProbe(false, false, false), "normal close skips RenderThread probe");
-        check(!GeniePerf.skipContentProbe(false, false, true), "handover close with unseen prev still probes");
-        check(!GeniePerf.skipContentProbe(false, true, false), "opening cold start still probes");
-        GeniePerf.setOptimized(false);
-        check(!GeniePerf.skipContentProbe(false, false, false), "original 1.8 still probes on close");
-        GeniePerf.setOptimized(true);
-
-        // 4. Launcher Main Thread Config cache (5s TTL, instant invalidation on fileChanged)
-        GeniePerf.resetPrefsDebounceForTest();
-        check(!GeniePerf.shouldUseCachedConfigAt(false, 1000L), "cold cache miss");
-        Object cfg = new Object();
-        GeniePerf.putCachedConfigAt(cfg, 1000L);
-        check(GeniePerf.shouldUseCachedConfigAt(false, 1100L), "cache hit within 5s");
-        check(GeniePerf.getCachedConfig() == cfg, "cached config object preserved");
-        check(!GeniePerf.shouldUseCachedConfigAt(true, 1100L), "fileChanged invalidates cache immediately");
-        check(!GeniePerf.shouldUseCachedConfigAt(false, 6000L), "cache expires after 5s TTL");
-        GeniePerf.setOptimized(false);
-        check(!GeniePerf.shouldUseCachedConfigAt(false, 1100L), "original 1.8 bypasses config cache");
-        GeniePerf.setOptimized(true);
-        GeniePerf.resetPrefsDebounceForTest();
-
-        // 5. True HWUI RenderThread selection by /proc/<tid>/stat field 19 (nice=-4 vs nice=0)
-        String hwuiStat = "636 (RenderThread) S 32265 32265 0 0 -1 4194624 10 0 0 0 120 40 0 0 16 -4 80 0 12345";
-        String helperStat = "30570 (RenderThread) S 32265 32265 0 0 -1 4194624 10 0 0 0 5 2 0 0 20 0 80 0 99999";
-        String weirdComm = "777 (foo (bar) baz) R 1 1 0 0 -1 0 0 0 0 0 0 0 0 0 12 -8 1 0 100";
-        check(GeniePerf.parseNiceFromProcStat(hwuiStat) == -4, "HWUI RenderThread nice=-4 parsed");
-        check(GeniePerf.parseNiceFromProcStat(helperStat) == 0, "helper RenderThread nice=0 parsed");
-        check(GeniePerf.parseNiceFromProcStat(weirdComm) == -8, "comm with parens parsed safely");
-        check(GeniePerf.parseNiceFromProcStat(null) == 0, "null stat safe");
+        check(GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "seen tick 6 recaptured");
+        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "seen tick 10 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "seen tick 12 still recaptures above 0.80");
+        check(GeniePerf.shouldRecapture(false, true, true, 18, 0.96f), "seen tick 18 still updates statusbar fade");
     }
 
     private static void testOpeningHandoffFlatCheck() {
@@ -544,8 +327,8 @@ public final class VerifyPerfTest {
         GeniePerf.resetAdaptivePoolForTest();
         check(GeniePerf.isOptimized(), "optimized flag restored");
         check(GeniePerf.activeShaderSource().equals(GeniePerf.SHADER_ANALYTIC), "optimized single-pass analytic shader selected");
-        check(GeniePerf.maxInFlightFrames() == 3, "optimized 3-frame triple-buffer GPU cap");
-        check(GeniePerf.poolMaxSpare() == 6, "optimized 6 rapid-switch spare slots");
+        check(GeniePerf.maxInFlightFrames() == 2, "optimized 2-frame GPU cap");
+        check(GeniePerf.poolMaxSpare() == 3, "optimized 3 spare slots");
         check(GeniePerf.poolKeepMs() == 15_000L, "optimized 15s pool keep");
         check(GeniePerf.poolTidyDelayMs() == 15_100L, "optimized 15.1s tidy delay");
         check(!GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "optimized throttles cold recapture");
