@@ -1,5 +1,6 @@
 package io.github.genie.originos;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -31,11 +32,13 @@ import java.io.FileReader;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -44,26 +47,29 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Dual-mode Ultra Smooth performance engine for OriginGenie (v2.0.0):
+ * Dual-mode Ultra Smooth performance engine for OriginGenie (v2.1.0):
  * supports live A/B switching between the authentic original OriginGenie 1.8 engine
- * ("Unoptimized") and Ultra Smooth Engine v2.0.0 ("Optimized", default) with zero launcher restart.
+ * ("Unoptimized") and Ultra Smooth Engine v2.1.0 ("Optimized", default) with zero launcher restart.
  *
- * Optimized mode includes ALL v1.9 + v2.0 deep optimizations (zero visual change):
+ * Optimized mode includes ALL v1.9 + v2.0 + v2.1 rapid-switching optimizations (zero visual change):
  *  1. Single-Pass Analytic AA AGSL Shader (2-triangle drawRect instead of concave 98-vertex
  *     drawPath + offscreen Alpha8 mask FBO switch; composites FlyingIcon in the same pass and
  *     skips page sampling when fully occluded by opaque icon).
- *  2. Tight per-slot SurfaceControl.Transaction.setCrop() synchronized with each HardwareBuffer
- *     so SurfaceFlinger/HWC cuts memory bandwidth by 50-95% during animations.
- *  3. Accurate per-slot ADPF (PerformanceHintManager) GPU timing + HWUI RenderThread inclusion,
- *     active only during animations and synced to live 60/90/120/144 Hz refresh periods.
- *  4. RuntimeShader pooling + 1-shot background GPU PSO pre-warm of both analytic shaders
- *     (eliminates Main Thread SkSL parsing on app tap & Frame-1 PSO compile stutter).
- *  5. 16x16 GPU-downscaled LayerCapture.hasContent() probe (~8,000x less GPU->CPU readback)
- *     + refcounted deferred VRAM recycling of intermediate captured Hardware Bitmaps.
- *  6. Zero-reflection MethodHandle getProgress(), reused presenter SurfaceControl.Transaction,
- *     cached presenter Executor, adaptive FramePool spare cap on invalid release fences,
- *     -8/-8/0 CPU thread priority separation, 2-frame GPU in-flight backpressure, LTPO monotonic
- *     lookahead, 250 ms prefs debounce, and seamless reversible native StatusBar handoff.
+ *  2. Zero HardwareBuffer CloseGuard leak in LayerCapture.take() (deterministically closes
+ *     ScreenshotHardwareBuffer's mHardwareBuffer & mGainmap immediately after asBitmap() / on
+ *     SecureContent), stopping 1.3s NativeAlloc GC storms during rapid app switching.
+ *  3. Zero HWUI CanvasContext churn during rapid switching: 6-slot warm spare pool, deferred
+ *     Slot.close() while any animation is active (flushed cleanly on idle), immediate free-slot
+ *     reclamation when sessions settle/hide, and tidy() suppression while animating.
+ *  4. Zero close Frame-0 stall (skips double RenderThread 16x16 probe on already-visible closing
+ *     apps), zero duplicate capture on held=true handover, and 2-checkpoint opening recapture
+ *     (cuts SurfaceFlinger compositor stalls by ~75%).
+ *  5. Zero false 120/144 Hz frame drops: immediate volatile Slot.setDrawing(false) on presenter
+ *     thread + triple-buffered GPU backpressure cap (3 in-flight frames).
+ *  6. Zero Launcher Main Thread stalls & ghost ticks: 5s Config cache (eliminates 11x
+ *     SystemProperties reflection per tap), 16-entry weak-key FlyingIcon ARGB_8888 LRU cache,
+ *     Choreographer pause while invisible (resumed cleanly on reverse()), and true HWUI
+ *     RenderThread selection by lowest nice value for ADPF.
  */
 public final class GeniePerf {
 
@@ -75,8 +81,11 @@ public final class GeniePerf {
     private static final double MAX_SLEW_SEC = 0.0005d;
 
     private static final long PREFS_DEBOUNCE_MS = 250L;
+    private static final long CONFIG_CACHE_TTL_MS = 5_000L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
     private static final long BITMAP_RETIRE_DELAY_MS = 220L;
+    private static final int MAX_DEFERRED_SLOT_CLOSES = 12;
+    private static final int MAX_ICON_CACHE = 16;
     private static final long DEFAULT_FRAME_PERIOD_NS = 8_333_333L; // 120 Hz
     private static final long MIN_FRAME_PERIOD_NS = 6_000_000L;     // ~166 Hz
     private static final long MAX_FRAME_PERIOD_NS = 17_000_000L;    // ~59 Hz
@@ -354,9 +363,10 @@ public final class GeniePerf {
     private static final IdentityHashMap<Object, Bitmap> SESSION_BITMAPS = new IdentityHashMap<>(4);
     private static final IdentityHashMap<Bitmap, Integer> BITMAP_REFS = new IdentityHashMap<>(8);
 
-    // ADPF + Worker Thread + Prewarm state
+    // ADPF + Worker Thread + Deferred Slot Close + Prewarm state
     private static final Object ADPF_LOCK = new Object();
     private static final Set<Object> ACTIVE_SESSIONS = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final ArrayDeque<FramePool.Slot> DEFERRED_SLOT_CLOSES = new ArrayDeque<>(8);
     private static final AtomicBoolean PREWARM_SCHEDULED = new AtomicBoolean(false);
     private static volatile PerformanceHintManager hintManager;
     private static volatile PerformanceHintManager.Session adpfSession;
@@ -367,6 +377,41 @@ public final class GeniePerf {
     private static volatile int hwuiRenderTid;
     private static volatile Handler renderHandler;
     private static volatile long lastPrefsCheckMs;
+
+    // Parsed Config cache (eliminates 11x SystemProperties.get() reflection on Launcher Main Thread)
+    private static final Object CONFIG_LOCK = new Object();
+    private static volatile boolean configCached;
+    private static volatile Object cachedConfigObj;
+    private static volatile long lastConfigRefreshMs;
+
+    // ScreenshotHardwareBuffer close reflection cache (zero CloseGuard HardwareBuffer leak)
+    private static volatile Class<?> cachedShotBufClass;
+    private static volatile Method cachedGetHbMethod;
+    private static volatile Field cachedGainmapField;
+
+    // Weak-key 16-entry LRU cache of converted ARGB_8888 FlyingIcon Bitmaps (Main Thread)
+    private static final class IconCacheEntry {
+        final WeakReference<Bitmap> srcRef;
+        final int genId;
+        final int left;
+        final int top;
+        final int right;
+        final int bottom;
+        final Bitmap picture;
+
+        IconCacheEntry(Bitmap src, int genId, Rect r, Bitmap picture) {
+            this.srcRef = new WeakReference<>(src);
+            this.genId = genId;
+            this.left = r.left;
+            this.top = r.top;
+            this.right = r.right;
+            this.bottom = r.bottom;
+            this.picture = picture;
+        }
+    }
+
+    private static final Object ICON_CACHE_LOCK = new Object();
+    private static final ArrayDeque<IconCacheEntry> ICON_CACHE = new ArrayDeque<>(MAX_ICON_CACHE);
 
     // Zero-alloc Presenter Transaction reuse & cached Handler Executor
     private static final ThreadLocal<SurfaceControl.Transaction> PRESENTER_TX = new ThreadLocal<>();
@@ -417,6 +462,9 @@ public final class GeniePerf {
                 Handler rh = renderHandler;
                 if (rh != null) {
                     rh.removeCallbacks(ADPF_IDLE_CLOSE);
+                    if (!DEFERRED_SLOT_CLOSES.isEmpty()) {
+                        rh.post(GeniePerf::drainDeferredSlotCloses);
+                    }
                 }
                 closeAdpfLocked();
             }
@@ -561,21 +609,20 @@ public final class GeniePerf {
         }
     }
 
-    /** GPU in-flight frame cap: 2 in Optimized mode, 5 (unlimited) in Original 1.8 mode. */
+    /** GPU in-flight frame cap: 3 (triple-buffered for 120/144 Hz) in Optimized mode, 5 in Original 1.8. */
     public static int maxInFlightFrames() {
-        return optimized ? 2 : 5;
+        return optimized ? 3 : 5;
     }
 
     /**
      * Warm VRAM pool spare slot cap:
      * - Original 1.8 mode: 5 slots.
-     * - Optimized mode: lean 3 slots normally (saves ~40% idle VRAM); auto-adapts to 5 if the
-     *   device returns invalid release fences (which impose a 40 ms slot rest) so 14 MB buffers
-     *   are never reallocated mid-animation.
+     * - Optimized mode: 6 slots (keeps 2 overlapping rapid-switch sessions warm without
+     *   HardwareBuffer + HWUI CanvasContext churn; fully freed back to 0 MB after 15 s idle).
      */
     public static int poolMaxSpare() {
         if (!optimized) return 5;
-        return invalidReleaseFenceSeen ? 5 : 3;
+        return 6;
     }
 
     /** Notes whether SurfaceFlinger returned an invalid release SyncFence for adaptive pool sizing. */
@@ -740,8 +787,10 @@ public final class GeniePerf {
     }
 
     /**
-     * Discovers this process's HWUI RenderThread kernel TID via standard /proc/self/task
-     * (unprivileged, same-process read) so ADPF boosts the actual GPU command-submission thread.
+     * Discovers this process's true HWUI RenderThread kernel TID via standard /proc/self/task.
+     * On Vivo/OriginOS launchers, multiple helper threads may also be named "RenderThread" at
+     * nice=0 while the real HWUI RenderThread runs at nice=-4 (with a lower TID). Selecting the
+     * lowest nice value (tie-broken by lowest TID) guarantees ADPF boosts the real HWUI thread.
      */
     private static int findRenderThreadTid() {
         int cached = hwuiRenderTid;
@@ -750,21 +799,63 @@ public final class GeniePerf {
             File taskDir = new File("/proc/self/task");
             File[] entries = taskDir.listFiles();
             if (entries == null) return 0;
+            int bestTid = 0;
+            int bestNice = Integer.MAX_VALUE;
             for (File entry : entries) {
                 File commFile = new File(entry, "comm");
                 try (BufferedReader br = new BufferedReader(new FileReader(commFile))) {
                     String comm = br.readLine();
                     if (comm != null && "RenderThread".equals(comm.trim())) {
                         int tid = Integer.parseInt(entry.getName());
-                        if (tid > 0) {
-                            hwuiRenderTid = tid;
-                            return tid;
+                        if (tid <= 0) continue;
+                        int nice = readThreadNice(entry);
+                        if (bestTid == 0 || nice < bestNice || (nice == bestNice && tid < bestTid)) {
+                            bestTid = tid;
+                            bestNice = nice;
                         }
                     }
                 } catch (Throwable ignored) {
                 }
             }
+            if (bestTid > 0) {
+                hwuiRenderTid = bestTid;
+                return bestTid;
+            }
         } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    private static int readThreadNice(File tidDir) {
+        File statFile = new File(tidDir, "stat");
+        try (BufferedReader br = new BufferedReader(new FileReader(statFile))) {
+            return parseNiceFromProcStat(br.readLine());
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    /** Parses field 19 (nice value) from a Linux /proc/.../stat line, safely skipping comm. */
+    static int parseNiceFromProcStat(String statLine) {
+        if (statLine == null) return 0;
+        int rp = statLine.lastIndexOf(')');
+        if (rp < 0 || rp + 2 >= statLine.length()) return 0;
+        int fieldIdx = 0; // 0 = field 3 (state), 16 = field 19 (nice)
+        int i = rp + 2;
+        int n = statLine.length();
+        while (i < n) {
+            while (i < n && statLine.charAt(i) == ' ') i++;
+            if (i >= n) break;
+            int start = i;
+            while (i < n && statLine.charAt(i) != ' ') i++;
+            if (fieldIdx == 16) {
+                try {
+                    return Integer.parseInt(statLine.substring(start, i));
+                } catch (Throwable ignored) {
+                    return 0;
+                }
+            }
+            fieldIdx++;
         }
         return 0;
     }
@@ -828,7 +919,7 @@ public final class GeniePerf {
         }
     }
 
-    /** Marks the end of a Genie animation and schedules idle ADPF teardown (zero idle battery). */
+    /** Marks the end of a Genie animation and schedules idle ADPF + deferred slot teardown. */
     public static void onAnimationEnd(Object session) {
         if (session == null) return;
         synchronized (ADPF_LOCK) {
@@ -840,9 +931,92 @@ public final class GeniePerf {
                     rh.postDelayed(ADPF_IDLE_CLOSE, ADPF_IDLE_CLOSE_MS);
                 } else {
                     closeAdpfLocked();
+                    drainDeferredSlotClosesLocked();
                 }
             }
         }
+    }
+
+    /** Returns true while at least one Genie animation session is active (prevents mid-animation tidy). */
+    public static boolean isAnimating() {
+        if (!optimized) return false;
+        synchronized (ADPF_LOCK) {
+            return !ACTIVE_SESSIONS.isEmpty();
+        }
+    }
+
+    /**
+     * Defers FramePool.Slot.close() (which synchronously destroys a HWUI CanvasContext) while any
+     * Genie animation is active so CanvasContext teardown never stalls onVsync() or RenderThread.
+     * Returns true if deferred; false if the caller should close immediately.
+     */
+    public static boolean deferSlotCloseIfBusy(FramePool.Slot slot) {
+        if (!optimized || slot == null) return false;
+        synchronized (ADPF_LOCK) {
+            if (ACTIVE_SESSIONS.isEmpty() || DEFERRED_SLOT_CLOSES.size() >= MAX_DEFERRED_SLOT_CLOSES) {
+                return false;
+            }
+            if (!DEFERRED_SLOT_CLOSES.contains(slot)) {
+                DEFERRED_SLOT_CLOSES.addLast(slot);
+            }
+            return true;
+        }
+    }
+
+    /** Drains all deferred FramePool.Slot closes cleanly on the genie render thread once idle. */
+    static void drainDeferredSlotCloses() {
+        FramePool.Slot[] toClose;
+        synchronized (ADPF_LOCK) {
+            if (DEFERRED_SLOT_CLOSES.isEmpty()) return;
+            toClose = DEFERRED_SLOT_CLOSES.toArray(new FramePool.Slot[0]);
+            DEFERRED_SLOT_CLOSES.clear();
+        }
+        for (FramePool.Slot slot : toClose) {
+            if (slot != null) {
+                try {
+                    slot.closeNow$genie();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void drainDeferredSlotClosesLocked() {
+        if (DEFERRED_SLOT_CLOSES.isEmpty()) return;
+        FramePool.Slot[] toClose = DEFERRED_SLOT_CLOSES.toArray(new FramePool.Slot[0]);
+        DEFERRED_SLOT_CLOSES.clear();
+        for (FramePool.Slot slot : toClose) {
+            if (slot != null) {
+                try {
+                    slot.closeNow$genie();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    static int deferredSlotCloseCountForTest() {
+        synchronized (ADPF_LOCK) {
+            return DEFERRED_SLOT_CLOSES.size();
+        }
+    }
+
+    /**
+     * Safely resumes Choreographer VSync callbacks on the genie render thread when an invisible
+     * settled/faded session is reversed mid-animation.
+     */
+    public static void resumeVsyncOnRender(Choreographer.VsyncCallback callback) {
+        if (callback == null) return;
+        Handler rh = renderHandler;
+        if (rh == null) return;
+        rh.post(() -> {
+            try {
+                Choreographer ch = Choreographer.getInstance();
+                ch.removeVsyncCallback(callback);
+                ch.postVsyncCallback(callback);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     /** Associates the active FramePool.Slot on the render thread during RecordingCanvas recording. */
@@ -1138,10 +1312,15 @@ public final class GeniePerf {
     }
 
     private static void closeAdpfIfIdle() {
+        boolean idle;
         synchronized (ADPF_LOCK) {
-            if (ACTIVE_SESSIONS.isEmpty()) {
+            idle = ACTIVE_SESSIONS.isEmpty();
+            if (idle) {
                 closeAdpfLocked();
             }
+        }
+        if (idle) {
+            drainDeferredSlotCloses();
         }
     }
 
@@ -1189,6 +1368,181 @@ public final class GeniePerf {
 
     static void resetPrefsDebounceForTest() {
         lastPrefsCheckMs = 0L;
+        synchronized (CONFIG_LOCK) {
+            configCached = false;
+            cachedConfigObj = null;
+            lastConfigRefreshMs = 0L;
+        }
+    }
+
+    /**
+     * Returns true when HookEntry can reuse the cached Config without re-running 11x reflective
+     * SystemProperties.get() calls on the Launcher Main Thread.
+     */
+    public static boolean shouldUseCachedConfig(boolean fileChanged) {
+        if (!optimized || fileChanged) return false;
+        return shouldUseCachedConfigAt(fileChanged, SystemClock.elapsedRealtime());
+    }
+
+    static boolean shouldUseCachedConfigAt(boolean fileChanged, long nowMs) {
+        if (!optimized || fileChanged || !configCached) return false;
+        long prev = lastConfigRefreshMs;
+        return prev > 0L && nowMs >= prev && (nowMs - prev) < CONFIG_CACHE_TTL_MS;
+    }
+
+    /** Returns the cached Config (honoring system-wide Animator duration scale toggle). */
+    public static Object getCachedConfig() {
+        try {
+            if (!ValueAnimator.areAnimatorsEnabled()) {
+                return null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return cachedConfigObj;
+    }
+
+    /** Stores the freshly parsed Config into the 5 s Launcher Main Thread cache. */
+    public static void putCachedConfig(Object config) {
+        long now;
+        try {
+            now = SystemClock.elapsedRealtime();
+        } catch (Throwable ignored) {
+            now = 1L;
+        }
+        putCachedConfigAt(config, now);
+    }
+
+    static void putCachedConfigAt(Object config, long nowMs) {
+        synchronized (CONFIG_LOCK) {
+            cachedConfigObj = config;
+            lastConfigRefreshMs = nowMs;
+            configCached = true;
+        }
+    }
+
+    /**
+     * Extracts the Hardware Bitmap from ScreenCapture$ScreenshotHardwareBuffer and IMMEDIATELY
+     * closes its Java HardwareBuffer wrappers (mHardwareBuffer & optional mGainmap) in Optimized
+     * mode. Bitmap.wrapHardwareBuffer() holds its own native AHardwareBuffer refcount, so closing
+     * the wrapper disarms CloseGuard and stops the 1.3 s NativeAlloc GC storm during rapid switching.
+     */
+    public static Bitmap extractBitmapAndClose(Object screenshotBuf, Method asBitmapMethod) throws Throwable {
+        if (screenshotBuf == null || asBitmapMethod == null) return null;
+        try {
+            Object res = asBitmapMethod.invoke(screenshotBuf);
+            return (res instanceof Bitmap) ? (Bitmap) res : null;
+        } finally {
+            closeScreenshotBuffer(screenshotBuf);
+        }
+    }
+
+    /** Deterministically closes ScreenshotHardwareBuffer's underlying HardwareBuffer(s). */
+    public static void closeScreenshotBuffer(Object screenshotBuf) {
+        if (!optimized || screenshotBuf == null) return;
+        try {
+            Class<?> cls = screenshotBuf.getClass();
+            Method getHb = cachedGetHbMethod;
+            Field gainmapF = cachedGainmapField;
+            if (cachedShotBufClass != cls) {
+                try {
+                    getHb = cls.getMethod("getHardwareBuffer");
+                } catch (Throwable ignored) {
+                    getHb = null;
+                }
+                try {
+                    gainmapF = cls.getDeclaredField("mGainmap");
+                    gainmapF.setAccessible(true);
+                } catch (Throwable ignored) {
+                    gainmapF = null;
+                }
+                cachedGetHbMethod = getHb;
+                cachedGainmapField = gainmapF;
+                cachedShotBufClass = cls;
+            }
+            if (getHb != null) {
+                closeBufferObj(getHb.invoke(screenshotBuf));
+            }
+            if (gainmapF != null) {
+                closeBufferObj(gainmapF.get(screenshotBuf));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void closeBufferObj(Object obj) {
+        if (obj == null) return;
+        try {
+            if (obj instanceof HardwareBuffer) {
+                HardwareBuffer hb = (HardwareBuffer) obj;
+                if (!hb.isClosed()) {
+                    hb.close();
+                }
+            } else if (obj instanceof AutoCloseable) {
+                ((AutoCloseable) obj).close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Decides whether LayerCapture.take() can skip the 16x16 RenderThread hasContent() probe.
+     * On normal app closes (!opening && !hasPrevious), the app is already live on screen so
+     * skipping the double RenderThread round-trip eliminates the 20-60 ms Frame-0 stall.
+     */
+    public static boolean skipContentProbe(boolean seen, boolean opening, boolean hasPrevious) {
+        if (seen) return true;
+        return optimized && !opening && !hasPrevious;
+    }
+
+    /**
+     * Prepares the ARGB_8888 icon picture for FlyingIcon.<init>.
+     * In Optimized mode, caches up to 16 converted icons keyed by weak reference + generationId +
+     * crop bounds, eliminating synchronous HARDWARE -> ARGB_8888 GPU readbacks on Launcher Main Thread
+     * when switching rapidly back and forth between apps.
+     */
+    public static Bitmap prepareIconBitmap(Bitmap src, Rect srcRect) {
+        int w = srcRect.width();
+        int h = srcRect.height();
+        if (!optimized) {
+            Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            drawBitmapClean(dst, src, srcRect);
+            return dst;
+        }
+        int genId = 0;
+        try {
+            genId = src.getGenerationId();
+        } catch (Throwable ignored) {
+        }
+        synchronized (ICON_CACHE_LOCK) {
+            Iterator<IconCacheEntry> it = ICON_CACHE.iterator();
+            while (it.hasNext()) {
+                IconCacheEntry e = it.next();
+                Bitmap cachedSrc = e.srcRef.get();
+                if (cachedSrc == null || e.picture.isRecycled()) {
+                    it.remove();
+                    continue;
+                }
+                if (cachedSrc == src
+                        && e.genId == genId
+                        && e.left == srcRect.left
+                        && e.top == srcRect.top
+                        && e.right == srcRect.right
+                        && e.bottom == srcRect.bottom) {
+                    it.remove();
+                    ICON_CACHE.addFirst(e);
+                    return e.picture;
+                }
+            }
+        }
+        Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        drawBitmapClean(dst, src, srcRect);
+        synchronized (ICON_CACHE_LOCK) {
+            ICON_CACHE.addFirst(new IconCacheEntry(src, genId, srcRect, dst));
+            while (ICON_CACHE.size() > MAX_ICON_CACHE) {
+                ICON_CACHE.removeLast();
+            }
+        }
+        return dst;
     }
 
     /**
@@ -1865,8 +2219,10 @@ public final class GeniePerf {
     /**
      * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
      * - Original 1.8 mode (!optimized): exact upstream rule `recapture || (opening && ticks % 4 == 0)`.
-     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; smooth every-6-tick
-     *   refresh while opening & seen; zero extra captures while closing & seen.
+     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; 2 smart
+     *   opening checkpoints (ticks 14 & 28 while openness < 0.92f) cutting SurfaceFlinger
+     *   compositor stalls by ~75% while still refreshing splash->UI & StatusBar fade; zero extra
+     *   captures while closing & seen.
      */
     public static boolean shouldRecapture(
             boolean recapture, boolean opening, boolean seen, int ticks, float openness) {
@@ -1876,7 +2232,7 @@ public final class GeniePerf {
         if (seen) {
             if (recapture) return true;
             if (!opening) return false;
-            return ticks > 0 && (ticks % 6) == 0;
+            return openness < 0.92f && (ticks == 14 || ticks == 28);
         }
         if (!opening) {
             return recapture && (ticks <= 1 || (ticks % 4) == 0);

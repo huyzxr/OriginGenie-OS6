@@ -244,8 +244,11 @@ hook_patch = """    .line 18
     goto :goto_1"""
 h_src = h_src.replace(hook_anchor, hook_patch, 1)
 
-# 1d4b. Debounce XSharedPreferences.hasFileChanged() + sync live A/B engine mode
-prefs_anchor = """    .line 33
+# 1d4b. Debounce XSharedPreferences.hasFileChanged(), sync live A/B mode & cache parsed Config
+prefs_anchor = """.method private static final install$lambda$0(Lde/robv/android/xposed/XSharedPreferences;)Lio/github/genie/originos/Config;
+    .locals 1
+
+    .line 33
     invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->hasFileChanged()Z
 
     move-result v0
@@ -258,30 +261,66 @@ prefs_anchor = """    .line 33
     :cond_0
     sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;
 
-    check-cast p0, Landroid/content/SharedPreferences;"""
-assert h_src.count(prefs_anchor) == 1, "HookEntry prefs hasFileChanged anchor not uniquely found"
-prefs_patch = """    .line 33
+    check-cast p0, Landroid/content/SharedPreferences;
+
+    invoke-virtual {v0, p0}, Lio/github/genie/originos/Config$Companion;->active(Landroid/content/SharedPreferences;)Lio/github/genie/originos/Config;
+
+    move-result-object p0
+
+    return-object p0
+.end method"""
+assert h_src.count(prefs_anchor) == 1, "HookEntry prefs install$lambda$0 anchor not uniquely found"
+prefs_patch = """.method private static final install$lambda$0(Lde/robv/android/xposed/XSharedPreferences;)Lio/github/genie/originos/Config;
+    .locals 2
+
+    .line 33
     invoke-static {}, Lio/github/genie/originos/GeniePerf;->shouldCheckPrefs()Z
 
     move-result v0
 
-    if-eqz v0, :cond_0
+    const/4 v1, 0x0
+
+    if-eqz v0, :cond_check_cache
 
     invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->hasFileChanged()Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_0
+    if-eqz v1, :cond_check_cache
 
     invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V
 
+    :cond_check_cache
+    invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->shouldUseCachedConfig(Z)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_refresh
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->getCachedConfig()Ljava/lang/Object;
+
+    move-result-object p0
+
+    check-cast p0, Lio/github/genie/originos/Config;
+
+    return-object p0
+
     .line 34
-    :cond_0
+    :cond_refresh
     check-cast p0, Landroid/content/SharedPreferences;
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->syncFromPrefs(Landroid/content/SharedPreferences;)V
 
-    sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;"""
+    sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;
+
+    invoke-virtual {v0, p0}, Lio/github/genie/originos/Config$Companion;->active(Landroid/content/SharedPreferences;)Lio/github/genie/originos/Config;
+
+    move-result-object p0
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->putCachedConfig(Ljava/lang/Object;)V
+
+    return-object p0
+.end method"""
 hook_path.write_text(h_src.replace(prefs_anchor, prefs_patch, 1), encoding="utf-8")
 
 hs_path = apk_dir / "smali/io/github/genie/originos/HomeStore.smali"
@@ -824,6 +863,21 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-static {v0, v6}, Lio/github/genie/originos/GeniePerf;->releasePresenterTx(Landroid/view/SurfaceControl$Transaction;Z)V
 
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v2
+
+    if-eqz v2, :cond_post_done_orig
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p2, v2}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V
+
+    iget-boolean v2, p0, Lio/github/genie/originos/FramePool;->closed:Z
+
+    if-eqz v2, :cond_done_fast
+
+    :cond_post_done_orig
     iget-object v2, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
 
     new-instance v3, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;
@@ -832,6 +886,7 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-virtual {v2, v3}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
 
+    :cond_done_fast
     return-void
 
     :catchall_0
@@ -843,6 +898,19 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-static {v0, v3}, Lio/github/genie/originos/GeniePerf;->releasePresenterTx(Landroid/view/SurfaceControl$Transaction;Z)V
 
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v4
+
+    if-eqz v4, :cond_post_err_orig
+
+    invoke-virtual {p2, v3}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V
+
+    iget-boolean v3, p0, Lio/github/genie/originos/FramePool;->closed:Z
+
+    if-eqz v3, :cond_err_fast
+
+    :cond_post_err_orig
     iget-object v3, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
 
     new-instance v4, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;
@@ -851,6 +919,7 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-virtual {v3, v4}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
 
+    :cond_err_fast
     throw v2
 .end method"""
 fp_src, fp_n = fp_draw_old.subn(fp_draw_new, fp_src)
@@ -991,9 +1060,110 @@ fp_rel_new = """    .line 112
     invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z"""
 assert fp_src.count(fp_rel_old) == 1, "FramePool.released anchor not uniquely found"
 fp_src = fp_src.replace(fp_rel_old, fp_rel_new, 1)
-fp_path.write_text(fp_src, encoding="utf-8")
 
-# 1h-2a. FramePool$Slot.smali: clean up per-slot metadata on close()
+fp_tidy_old = """.method private final tidy()V
+    .locals 4
+
+    .line 135
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J"""
+fp_tidy_new = """.method private final tidy()V
+    .locals 4
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isAnimating()Z
+
+    move-result v0
+
+    if-eqz v0, :tidy_idle
+
+    return-void
+
+    :tidy_idle
+    .line 135
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J"""
+assert fp_src.count(fp_tidy_old) == 1, "FramePool.tidy anchor not uniquely found"
+fp_src = fp_src.replace(fp_tidy_old, fp_tidy_new, 1)
+
+fp_reclaim_method = """
+
+.method public final reclaimFree$genie()V
+    .locals 6
+
+    iget-boolean v0, p0, Lio/github/genie/originos/FramePool;->closed:Z
+
+    if-eqz v0, :cond_open
+
+    return-void
+
+    :cond_open
+    iget-object v0, p0, Lio/github/genie/originos/FramePool;->slots:Ljava/util/ArrayList;
+
+    invoke-virtual {v0}, Ljava/util/ArrayList;->size()I
+
+    move-result v1
+
+    add-int/lit8 v1, v1, -0x1
+
+    const/4 v5, 0x0
+
+    :reclaim_loop
+    if-ltz v1, :reclaim_done
+
+    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
+
+    move-result-object v2
+
+    check-cast v2, Lio/github/genie/originos/FramePool$Slot;
+
+    invoke-virtual {v2}, Lio/github/genie/originos/FramePool$Slot;->free()Z
+
+    move-result v3
+
+    if-eqz v3, :reclaim_next
+
+    invoke-virtual {v0, v1}, Ljava/util/ArrayList;->remove(I)Ljava/lang/Object;
+
+    const/4 v5, 0x1
+
+    sget-object v3, Lio/github/genie/originos/FramePool;->spare:Ljava/util/ArrayList;
+
+    invoke-virtual {v3}, Ljava/util/ArrayList;->size()I
+
+    move-result v4
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->poolMaxSpare()I
+
+    move-result p0
+
+    if-ge v4, p0, :reclaim_close
+
+    invoke-virtual {v3, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+
+    goto :reclaim_next
+
+    :reclaim_close
+    invoke-virtual {v2}, Lio/github/genie/originos/FramePool$Slot;->close()V
+
+    :reclaim_next
+    add-int/lit8 v1, v1, -0x1
+
+    goto :reclaim_loop
+
+    :reclaim_done
+    if-eqz v5, :reclaim_exit
+
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
+
+    move-result-wide v0
+
+    sput-wide v0, Lio/github/genie/originos/FramePool;->used:J
+
+    :reclaim_exit
+    return-void
+.end method
+"""
+fp_path.write_text(fp_src + fp_reclaim_method, encoding="utf-8")
+
+# 1h-2a. FramePool$Slot.smali: defer CanvasContext teardown while animating & clean slot metadata
 fps_path = apk_dir / "smali/io/github/genie/originos/FramePool$Slot.smali"
 fps_src = fps_path.read_text(encoding="utf-8")
 fps_close_old = """.method public final close()V
@@ -1004,6 +1174,23 @@ fps_close_old = """.method public final close()V
 fps_close_new = """.method public final close()V
     .locals 1
 
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->deferSlotCloseIfBusy(Lio/github/genie/originos/FramePool$Slot;)Z
+
+    move-result v0
+
+    if-eqz v0, :close_now
+
+    return-void
+
+    :close_now
+    invoke-virtual {p0}, Lio/github/genie/originos/FramePool$Slot;->closeNow$genie()V
+
+    return-void
+.end method
+
+.method public final closeNow$genie()V
+    .locals 1
+
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->forgetSlot(Ljava/lang/Object;)V
 
     .line 53
@@ -1011,10 +1198,26 @@ fps_close_new = """.method public final close()V
 assert fps_src.count(fps_close_old) == 1, "FramePool$Slot.close anchor not uniquely found"
 fps_path.write_text(fps_src.replace(fps_close_old, fps_close_new, 1), encoding="utf-8")
 
-# 1h-2b. FlyingIcon.smali: deterministic copy cleanup, linear filter & single-pass shader helpers
+# 1h-2b. FlyingIcon.smali: weak-key ARGB_8888 icon cache, linear filter & single-pass shader helpers
 fi_path = apk_dir / "smali/io/github/genie/originos/FlyingIcon.smali"
 fi_src = fi_path.read_text(encoding="utf-8")
-fi_copy_old = """    invoke-virtual {p1}, Landroid/graphics/Bitmap;->getConfig()Landroid/graphics/Bitmap$Config;
+fi_copy_old = """    :cond_0
+    invoke-virtual {p3}, Landroid/graphics/Rect;->width()I
+
+    move-result p2
+
+    invoke-virtual {p3}, Landroid/graphics/Rect;->height()I
+
+    move-result v0
+
+    sget-object v1, Landroid/graphics/Bitmap$Config;->ARGB_8888:Landroid/graphics/Bitmap$Config;
+
+    invoke-static {p2, v0, v1}, Landroid/graphics/Bitmap;->createBitmap(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;
+
+    move-result-object p2
+
+    .line 29
+    invoke-virtual {p1}, Landroid/graphics/Bitmap;->getConfig()Landroid/graphics/Bitmap$Config;
 
     move-result-object v0
 
@@ -1049,7 +1252,10 @@ fi_copy_old = """    invoke-virtual {p1}, Landroid/graphics/Bitmap;->getConfig()
     const/4 v3, 0x0
 
     invoke-virtual {v0, p1, p3, v1, v3}, Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V"""
-fi_copy_new = """    invoke-static {p2, p1, p3}, Lio/github/genie/originos/GeniePerf;->drawBitmapClean(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Rect;)V"""
+fi_copy_new = """    :cond_0
+    invoke-static {p1, p3}, Lio/github/genie/originos/GeniePerf;->prepareIconBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;)Landroid/graphics/Bitmap;
+
+    move-result-object p2"""
 assert fi_src.count(fi_copy_old) == 1, "FlyingIcon HARDWARE copy anchor not uniquely found"
 fi_src = fi_src.replace(fi_copy_old, fi_copy_new, 1)
 
@@ -1254,21 +1460,96 @@ has_content_new = """.method private final hasContent(Landroid/graphics/Bitmap;)
 lc2_src, hc_n = has_content_old.subn(has_content_new, lc2_src)
 assert hc_n == 1, f"Expected 1 LayerCapture.hasContent replacement, got {hc_n}"
 
-lc2_reject_anchor = """    :cond_4
+lc2_take_old = """    if-nez p2, :cond_6
+
+    .line 33
+    iget-object p2, p0, Lio/github/genie/originos/LayerCapture;->asBitmap:Ljava/lang/reflect/Method;
+
+    new-array p3, v2, [Ljava/lang/Object;
+
+    invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    instance-of p2, p1, Landroid/graphics/Bitmap;
+
+    if-eqz p2, :cond_2
+
+    check-cast p1, Landroid/graphics/Bitmap;
+
+    goto :goto_0
+
+    :cond_2
+    move-object p1, v1
+
+    :goto_0
+    if-nez p1, :cond_3
+
     return-object v1
 
-    :cond_5"""
-assert lc2_src.count(lc2_reject_anchor) == 1, "LayerCapture reject anchor not uniquely found"
-lc2_src = lc2_src.replace(
-    lc2_reject_anchor,
-    """    :cond_4
+    :cond_3
+    if-nez p4, :cond_5
+
+    .line 34
+    invoke-direct {p0, p1}, Lio/github/genie/originos/LayerCapture;->hasContent(Landroid/graphics/Bitmap;)Z
+
+    move-result p0
+
+    if-eqz p0, :cond_4
+
+    goto :goto_1
+
+    :cond_4
+    return-object v1
+
+    :cond_5
+    :goto_1
+    return-object p1
+
+    .line 32
+    :cond_6
+    new-instance p0, Lio/github/genie/originos/LayerCapture$SecureContent;"""
+lc2_take_new = """    if-nez p2, :cond_6
+
+    .line 33
+    iget-object p2, p0, Lio/github/genie/originos/LayerCapture;->asBitmap:Ljava/lang/reflect/Method;
+
+    invoke-static {p1, p2}, Lio/github/genie/originos/GeniePerf;->extractBitmapAndClose(Ljava/lang/Object;Ljava/lang/reflect/Method;)Landroid/graphics/Bitmap;
+
+    move-result-object p1
+
+    if-nez p1, :cond_3
+
+    return-object v1
+
+    :cond_3
+    if-nez p4, :cond_5
+
+    .line 34
+    invoke-direct {p0, p1}, Lio/github/genie/originos/LayerCapture;->hasContent(Landroid/graphics/Bitmap;)Z
+
+    move-result p0
+
+    if-eqz p0, :cond_4
+
+    goto :goto_1
+
+    :cond_4
     invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->recycleQuietly(Landroid/graphics/Bitmap;)V
 
     return-object v1
 
-    :cond_5""",
-    1,
-)
+    :cond_5
+    :goto_1
+    return-object p1
+
+    .line 32
+    :cond_6
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->closeScreenshotBuffer(Ljava/lang/Object;)V
+
+    new-instance p0, Lio/github/genie/originos/LayerCapture$SecureContent;"""
+assert lc2_src.count(lc2_take_old) == 1, "LayerCapture.take extract/close anchor not uniquely found"
+lc2_src = lc2_src.replace(lc2_take_old, lc2_take_new, 1)
 lc2_path.write_text(lc2_src, encoding="utf-8")
 
 # 1h-4. GenieSession.smali: dynamic refresh-rate lookahead, smart recapture cadence, close all Transactions
@@ -1525,16 +1806,256 @@ gs_begin_old = """.method private static final begin$lambda$0(Lio/github/genie/o
     .locals 2
 
     .line 164
-    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;
+
+    move-result-object v0
+
+    move-object v1, p0
+
+    check-cast v1, Landroid/view/Choreographer$VsyncCallback;
+
+    invoke-virtual {v0, v1}, Landroid/view/Choreographer;->postVsyncCallback(Landroid/view/Choreographer$VsyncCallback;)V
+
+    iput-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;
+
+    .line 165
+    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->grab()V
+
+    return-void
+.end method"""
 gs_begin_new = """.method private static final begin$lambda$0(Lio/github/genie/originos/GenieSession;)V
     .locals 2
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onAnimationBegin(Ljava/lang/Object;)V
 
     .line 164
-    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;
+
+    move-result-object v0
+
+    move-object v1, p0
+
+    check-cast v1, Landroid/view/Choreographer$VsyncCallback;
+
+    invoke-virtual {v0, v1}, Landroid/view/Choreographer;->postVsyncCallback(Landroid/view/Choreographer$VsyncCallback;)V
+
+    iput-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;
+
+    .line 165
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v0
+
+    if-eqz v0, :do_grab
+
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    if-eqz v0, :do_grab
+
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v0
+
+    if-eqz v0, :skip_grab
+
+    :do_grab
+    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->grab()V
+
+    :skip_grab
+    return-void
+.end method"""
 assert gs_src.count(gs_begin_old) == 1, "GenieSession.begin$lambda$0 anchor not uniquely found"
 gs_src = gs_src.replace(gs_begin_old, gs_begin_new, 1)
+
+# 1h-5b. GenieSession.attach(): on held=true handover (!opening && previous != null), let inherit() run first
+gs_attach_grab_old = """    :cond_3
+    sget-object v1, Lio/github/genie/originos/GenieSession;->Companion:Lio/github/genie/originos/GenieSession$Companion;
+
+    invoke-static {v1}, Lio/github/genie/originos/GenieSession$Companion;->access$getRender(Lio/github/genie/originos/GenieSession$Companion;)Landroid/os/Handler;
+
+    move-result-object v1
+
+    new-instance v2, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda9;
+
+    invoke-direct {v2, p0}, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda9;-><init>(Lio/github/genie/originos/GenieSession;)V
+
+    invoke-virtual {v1, v2}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    .line 154
+    :goto_1"""
+gs_attach_grab_new = """    :cond_3
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->previous:Lio/github/genie/originos/GenieSession;
+
+    if-eqz v1, :cond_post_early_grab
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_post_early_grab
+
+    goto :goto_1
+
+    :cond_post_early_grab
+    sget-object v1, Lio/github/genie/originos/GenieSession;->Companion:Lio/github/genie/originos/GenieSession$Companion;
+
+    invoke-static {v1}, Lio/github/genie/originos/GenieSession$Companion;->access$getRender(Lio/github/genie/originos/GenieSession$Companion;)Landroid/os/Handler;
+
+    move-result-object v1
+
+    new-instance v2, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda9;
+
+    invoke-direct {v2, p0}, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda9;-><init>(Lio/github/genie/originos/GenieSession;)V
+
+    invoke-virtual {v1, v2}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+
+    .line 154
+    :goto_1"""
+assert gs_src.count(gs_attach_grab_old) == 1, "GenieSession.attach early grab anchor not uniquely found"
+gs_src = gs_src.replace(gs_attach_grab_old, gs_attach_grab_new, 1)
+
+# 1h-5c. GenieSession.grab(): skip 16x16 RenderThread probe on already-visible closing apps
+gs_grab_chk_old = """    .line 365
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    .line 366"""
+gs_grab_chk_new = """    .line 365
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v1}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v1
+
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->previous:Lio/github/genie/originos/GenieSession;
+
+    if-eqz v2, :grab_no_prev
+
+    const/4 v2, 0x1
+
+    goto :grab_chk
+
+    :grab_no_prev
+    const/4 v2, 0x0
+
+    :grab_chk
+    invoke-static {v0, v1, v2}, Lio/github/genie/originos/GeniePerf;->skipContentProbe(ZZZ)Z
+
+    move-result v0
+
+    .line 366"""
+assert gs_src.count(gs_grab_chk_old) == 1, "GenieSession.grab checked anchor not uniquely found"
+gs_src = gs_src.replace(gs_grab_chk_old, gs_grab_chk_new, 1)
+
+# 1h-5d. GenieSession.onVsync(): cleanly reset lastTick after invisible pause & record firstSeen=firstTick on inherited seen
+gs_tick_old = """    .line 213
+    iget-wide v6, v1, Lio/github/genie/originos/GenieSession;->firstTick:J
+
+    const-wide/16 v8, 0x0
+
+    cmp-long v2, v6, v8
+
+    if-nez v2, :cond_2
+
+    iput-wide v4, v1, Lio/github/genie/originos/GenieSession;->firstTick:J
+
+    iput-wide v4, v1, Lio/github/genie/originos/GenieSession;->lastTick:J
+
+    .line 214
+    :cond_2"""
+gs_tick_new = """    .line 213
+    iget-wide v6, v1, Lio/github/genie/originos/GenieSession;->firstTick:J
+
+    const-wide/16 v8, 0x0
+
+    cmp-long v2, v6, v8
+
+    if-nez v2, :cond_check_last
+
+    iput-wide v4, v1, Lio/github/genie/originos/GenieSession;->firstTick:J
+
+    iput-wide v4, v1, Lio/github/genie/originos/GenieSession;->lastTick:J
+
+    iget-boolean v2, v1, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    if-eqz v2, :cond_2
+
+    iget-wide v6, v1, Lio/github/genie/originos/GenieSession;->firstSeen:J
+
+    cmp-long v2, v6, v8
+
+    if-nez v2, :cond_2
+
+    iput-wide v4, v1, Lio/github/genie/originos/GenieSession;->firstSeen:J
+
+    goto :cond_2
+
+    :cond_check_last
+    iget-wide v6, v1, Lio/github/genie/originos/GenieSession;->lastTick:J
+
+    cmp-long v2, v6, v8
+
+    if-nez v2, :cond_2
+
+    iput-wide v4, v1, Lio/github/genie/originos/GenieSession;->lastTick:J
+
+    .line 214
+    :cond_2"""
+assert gs_src.count(gs_tick_old) == 1, "GenieSession.onVsync firstTick/lastTick anchor not uniquely found"
+gs_src = gs_src.replace(gs_tick_old, gs_tick_new, 1)
+
+# 1h-5e. GenieSession.reverse(): resume paused Choreographer if reversing out of invisible state
+gs_rev_old = """    .line 180
+    iget-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    if-eqz p1, :cond_1
+
+    const/4 p1, 0x0
+
+    .line 181
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    .line 182
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    .line 183
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->covering:Z
+
+    .line 185
+    :cond_1"""
+gs_rev_new = """    .line 180
+    iget-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    if-eqz p1, :cond_1
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    const/4 p1, 0x0
+
+    .line 181
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    .line 182
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    .line 183
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->covering:Z
+
+    if-eqz v1, :cond_1
+
+    move-object p1, p0
+
+    check-cast p1, Landroid/view/Choreographer$VsyncCallback;
+
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->resumeVsyncOnRender(Landroid/view/Choreographer$VsyncCallback;)V
+
+    .line 185
+    :cond_1"""
+assert gs_src.count(gs_rev_old) == 1, "GenieSession.reverse invisible resume anchor not uniquely found"
+gs_src = gs_src.replace(gs_rev_old, gs_rev_new, 1)
 
 gs_fin_old = """.method private static final finish$lambda$0(Lio/github/genie/originos/GenieSession;)V
     .locals 10
@@ -1636,7 +2157,25 @@ gs_inh_new = """    iget-object v1, v0, Lio/github/genie/originos/GenieSession;-
 
     iput-object v1, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
 
-    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V"""
+    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V
+
+    if-eqz v1, :cond_inh_no_seen
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_inh_no_seen
+
+    iget-boolean v1, v0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    if-eqz v1, :cond_inh_no_seen
+
+    const/4 v1, 0x1
+
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    :cond_inh_no_seen"""
 assert gs_src.count(gs_inh_old) == 1, "GenieSession.inherit anchor not uniquely found"
 gs_src = gs_src.replace(gs_inh_old, gs_inh_new, 1)
 
@@ -1693,10 +2232,22 @@ gs_show_new = """    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession
 assert gs_src.count(gs_show_old) == 1, "GenieSession.show invisible guard anchor not uniquely found"
 gs_src = gs_src.replace(gs_show_old, gs_show_new, 1)
 
-gs_settle_call_old = """    .line 244
+gs_settle_call_old = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    if-eqz v0, :cond_a
+
+    goto :goto_2
+
+    .line 244
     :cond_a
     iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z"""
-gs_settle_call_new = """    .line 244
+gs_settle_call_new = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    if-eqz v0, :cond_a
+
+    goto :cond_invisible
+
+    .line 244
     :cond_a
     if-eqz v9, :cond_settle_done
 
@@ -1706,12 +2257,38 @@ gs_settle_call_new = """    .line 244
 
     if-eqz v0, :cond_settle_done
 
-    goto :goto_2
+    goto :cond_invisible
 
     :cond_settle_done
     iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z"""
 assert gs_src.count(gs_settle_call_old) == 1, "GenieSession.onVsync settleOpening call anchor not uniquely found"
 gs_src = gs_src.replace(gs_settle_call_old, gs_settle_call_new, 1)
+
+gs_invis_pause_old = """    .line 240
+    :cond_10
+    :goto_2"""
+gs_invis_pause_new = """    :cond_invisible
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
+
+    move-result v0
+
+    if-eqz v0, :goto_2
+
+    iget-object v0, v1, Lio/github/genie/originos/GenieSession;->frames:Lio/github/genie/originos/FramePool;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/FramePool;->reclaimFree$genie()V
+
+    const-wide/16 v2, 0x0
+
+    iput-wide v2, v1, Lio/github/genie/originos/GenieSession;->lastTick:J
+
+    return-void
+
+    .line 240
+    :cond_10
+    :goto_2"""
+assert gs_src.count(gs_invis_pause_old) == 1, "GenieSession.onVsync invisible pause anchor not uniquely found"
+gs_src = gs_src.replace(gs_invis_pause_old, gs_invis_pause_new, 1)
 
 gs_settle_method = """
 
@@ -1878,7 +2455,7 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="engine_mode_title">Engine mode</string>
     <string name="engine_mode_orig">Unoptimized (1.8)</string>
     <string name="engine_mode_opt">Optimized</string>
-    <string name="engine_mode_desc_opt">Active: Ultra Smooth Engine v2.0 (single-pass analytic shader, tight HWC crop, per-slot ADPF + RenderThread, shader pooling, 16×16 GPU probe, zero-reflection MethodHandle, crisp StatusBar). Applies on next app open.</string>
+    <string name="engine_mode_desc_opt">Active: Ultra Smooth Engine v2.1 (single-pass analytic shader, zero-leak HardwareBuffer, deferred CanvasContext teardown, 6-slot rapid-switch pool, zero close Frame-0 stall, 120/144 Hz triple-buffer, Config/Icon caches &amp; crisp StatusBar). Applies on next app open.</string>
     <string name="engine_mode_desc_orig">Active: Original 1.8 engine (13-fetch loop shader, no ADPF, fixed 18 ms lookahead, -4 priority, full-tail overlay). Open an app to compare.</string>
     <string name="engine_toast_opt">Switched to Optimized mode — open an app to compare</string>
     <string name="engine_toast_orig">Switched to Unoptimized (original 1.8) — open an app to compare</string>
@@ -1954,7 +2531,7 @@ LOCALES = {
     <string name="engine_mode_title">Chế độ động cơ</string>
     <string name="engine_mode_orig">Chưa tối ưu (gốc)</string>
     <string name="engine_mode_opt">Đã tối ưu</string>
-    <string name="engine_mode_desc_opt">Đang bật: Ultra Smooth Engine v2.0 (shader giải tích 1 pass, cắt vùng HWC, ADPF theo slot + RenderThread, pool shader, thăm dò GPU 16×16, thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
+    <string name="engine_mode_desc_opt">Đang bật: Ultra Smooth Engine v2.1 (shader giải tích 1 pass, chống rò rỉ HardwareBuffer &amp; GC, hoãn hủy CanvasContext khi đang chạy hoạt ảnh, pool 6 slot đóng mở nhanh, bỏ trễ khung hình đầu khi đóng, cache Config/Icon &amp; thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
     <string name="engine_mode_desc_orig">Đang bật: Bản gốc 1.8 chưa tối ưu (shader 13-fetch, không ADPF, lookahead 18 ms cố định, ưu tiên -4, overlay phủ hết hoạt ảnh). Mở app để so sánh trực tiếp.</string>
     <string name="engine_toast_opt">Đã bật chế độ Đã tối ưu — mở app để cảm nhận</string>
     <string name="engine_toast_orig">Đã bật bản gốc Chưa tối ưu — mở app để so sánh</string>
@@ -2026,7 +2603,7 @@ LOCALES = {
     <string name="engine_mode_title">Режим движка</string>
     <string name="engine_mode_orig">Без оптимизации</string>
     <string name="engine_mode_opt">Оптимизировано</string>
-    <string name="engine_mode_desc_opt">Активно: Ultra Smooth v2.0 (однопроходный аналитический шейдер, обрезка HWC, послотовый ADPF + RenderThread, пул шейдеров, GPU-проба 16×16, чёткая строка состояния). Применится при следующем открытии.</string>
+    <string name="engine_mode_desc_opt">Активно: Ultra Smooth v2.1 (однопроходный шейдер, закрытие HardwareBuffer без утечек и GC, отложенное закрытие CanvasContext, 6-слотовый пул, без задержки 1-го кадра при закрытии, кэш Config/Icon и чёткая строка состояния). Применится при следующем открытии.</string>
     <string name="engine_mode_desc_orig">Активно: оригинал 1.8 без оптимизации (13-fetch шейдер, без ADPF, фикс. 18 мс lookahead, приоритет -4). Откройте приложение для сравнения.</string>
     <string name="engine_toast_opt">Включён режим «Оптимизировано» — откройте приложение</string>
     <string name="engine_toast_orig">Включён оригинал «Без оптимизации» — откройте приложение</string>
@@ -2098,7 +2675,7 @@ LOCALES = {
     <string name="engine_mode_title">引擎模式</string>
     <string name="engine_mode_orig">未优化（原版）</string>
     <string name="engine_mode_opt">已优化</string>
-    <string name="engine_mode_desc_opt">当前：Ultra Smooth 2.0 引擎（单遍解析着色器、HWC 紧致裁剪、按帧 ADPF + RenderThread、着色器池复用、16×16 GPU 探测与清晰状态栏交接）。下次打开应用立即生效。</string>
+    <string name="engine_mode_desc_opt">当前：Ultra Smooth 2.1 引擎（单遍解析着色器、零泄漏 HardwareBuffer、动画期间延迟销毁 CanvasContext、6 槽快速切换缓冲池、关闭零首帧延迟、Config/图标缓存与清晰状态栏交接）。下次打开应用立即生效。</string>
     <string name="engine_mode_desc_orig">当前：原版 1.8 未优化引擎（13 采样循环着色器、无 ADPF、固定 18 ms 前瞻、-4 优先级、全程覆盖层）。下次打开应用可直接对比。</string>
     <string name="engine_toast_opt">已切换至「已优化」模式 — 打开应用即可体验</string>
     <string name="engine_toast_orig">已切换至「未优化（原版）」— 打开应用即可对比</string>
@@ -2170,7 +2747,7 @@ LOCALES = {
     <string name="engine_mode_title">引擎模式</string>
     <string name="engine_mode_orig">未最佳化（原版）</string>
     <string name="engine_mode_opt">已最佳化</string>
-    <string name="engine_mode_desc_opt">目前：Ultra Smooth 2.0 引擎（單遍解析著色器、HWC 緊緻裁剪、按幀 ADPF + RenderThread、著色器池複用、16×16 GPU 探測與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
+    <string name="engine_mode_desc_opt">目前：Ultra Smooth 2.1 引擎（單遍解析著色器、零洩漏 HardwareBuffer、動畫期間延遲銷毀 CanvasContext、6 槽快速切換緩衝池、關閉零首幀延遲、Config/圖示快取與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
     <string name="engine_mode_desc_orig">目前：原版 1.8 未最佳化引擎（13 取樣迴圈著色器、無 ADPF、固定 18 ms 前瞻、-4 優先級、全程覆蓋層）。下次開啟應用程式可直接對比。</string>
     <string name="engine_toast_opt">已切換至「已最佳化」模式 — 開啟應用程式即可體驗</string>
     <string name="engine_toast_orig">已切換至「未最佳化（原版）」— 開啟應用程式即可對比</string>
@@ -2250,8 +2827,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.0.0-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20000").strip()
+app_version = os.environ.get("APP_VERSION", "2.1.0-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20100").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)
