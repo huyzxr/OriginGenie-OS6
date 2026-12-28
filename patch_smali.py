@@ -377,6 +377,8 @@ engine_patch = """    .line 123
 
     invoke-static {v13}, Lio/github/genie/originos/EngineModeToggle;->attach(Landroid/widget/LinearLayout;)V
 
+    invoke-static {v13}, Lio/github/genie/originos/SplashScreenToggle;->attach(Landroid/widget/LinearLayout;)V
+
     .line 126
     sget v1, Lio/github/genie/originos/R$string;->opening:I"""
 s_src = s_src.replace(engine_anchor, engine_patch, 1)
@@ -411,6 +413,8 @@ on_start_patch = """    invoke-virtual {v0, p0}, Lio/github/genie/originos/HomeS
 
     invoke-static {p0}, Lio/github/genie/originos/AuthorGitHub;->onStart(Landroid/app/Activity;)V
 
+    invoke-static {p0}, Lio/github/genie/originos/SplashScreenToggle;->onStart(Landroid/app/Activity;)V
+
     return-void
 .end method"""
 s_src = s_src.replace(on_start_anchor, on_start_patch, 1)
@@ -423,6 +427,8 @@ on_stop_anchor = """    .line 60
 assert s_src.count(on_stop_anchor) == 1, "SettingsActivity onStop anchor not uniquely found"
 on_stop_patch = """    .line 60
     invoke-static {p0}, Lio/github/genie/originos/AuthorGitHub;->onStop(Landroid/app/Activity;)V
+
+    invoke-static {p0}, Lio/github/genie/originos/SplashScreenToggle;->onStop(Landroid/app/Activity;)V
 
     invoke-super {p0}, Landroid/app/Activity;->onStop()V
 
@@ -447,6 +453,8 @@ extra_methods = """
     .locals 0
 
     invoke-static {p0}, Lio/github/genie/originos/AuthorGitHub;->onDestroy(Landroid/app/Activity;)V
+
+    invoke-static {p0}, Lio/github/genie/originos/SplashScreenToggle;->onDestroy(Landroid/app/Activity;)V
 
     invoke-super {p0}, Landroid/app/Activity;->onDestroy()V
 
@@ -501,6 +509,8 @@ hp_patch = """    .line 73
     invoke-virtual {p1, v0, p0, v1}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;I)Landroid/content/Intent;
 
     invoke-static {p1}, Lio/github/genie/originos/ForceStopLauncher;->registerReceiver(Landroid/content/Context;)V
+
+    invoke-static {p1}, Lio/github/genie/originos/SplashScreenToggle;->registerReceiver(Landroid/content/Context;)V
 
     invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->init(Landroid/content/Context;)V
 
@@ -1882,6 +1892,16 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="engine_mode_desc_orig">Active: Original 1.8 engine (13-fetch loop shader, no ADPF, fixed 18 ms lookahead, -4 priority, full-tail overlay). Open an app to compare.</string>
     <string name="engine_toast_opt">Switched to Optimized mode — open an app to compare</string>
     <string name="engine_toast_orig">Switched to Unoptimized (original 1.8) — open an app to compare</string>
+    <string name="splash_section">Visual tip</string>
+    <string name="splash_title">SplashScreen</string>
+    <string name="splash_state_off">Off (Recommended) · Synced with Developer options</string>
+    <string name="splash_state_on">On · Turn off for cleaner Genie animations</string>
+    <string name="splash_note">Note: Turn off SplashScreen in your phone\\'s Developer options so the Genie app-opening animation looks cleaner and smoother. This toggle syncs directly with Developer options.</string>
+    <string name="splash_open_dev">Open Developer options</string>
+    <string name="splash_toast_off">SplashScreen turned off (synced with Developer options)</string>
+    <string name="splash_toast_on">SplashScreen turned on (synced with Developer options)</string>
+    <string name="splash_toast_fail">Could not toggle SplashScreen automatically. Enable the module in LSPosed (and restart launcher), grant root, or turn it off in Developer options.</string>
+    <string name="splash_dev_fail">Enable Developer options in Settings &gt; About phone first.</string>
 </resources>"""
 assert "</resources>" in strings
 strings = strings.replace(old_desc, new_desc, 1).replace("</resources>", extra_en, 1)
@@ -1958,6 +1978,16 @@ LOCALES = {
     <string name="engine_mode_desc_orig">Đang bật: Bản gốc 1.8 chưa tối ưu (shader 13-fetch, không ADPF, lookahead 18 ms cố định, ưu tiên -4, overlay phủ hết hoạt ảnh). Mở app để so sánh trực tiếp.</string>
     <string name="engine_toast_opt">Đã bật chế độ Đã tối ưu — mở app để cảm nhận</string>
     <string name="engine_toast_orig">Đã bật bản gốc Chưa tối ưu — mở app để so sánh</string>
+    <string name="splash_section">Mẹo hiển thị đẹp hơn</string>
+    <string name="splash_title">SplashScreen</string>
+    <string name="splash_state_off">Đã tắt (Khuyên dùng) · Đồng bộ Cài đặt nhà phát triển</string>
+    <string name="splash_state_on">Đang bật · Nên tắt để hiệu ứng Genie đẹp hơn</string>
+    <string name="splash_note">Lưu ý: Tắt SplashScreen trong Cài đặt nhà phát triển của điện thoại để hiệu ứng mở ứng dụng Genie mượt và đẹp hơn. Công tắc này đồng bộ 2 chiều với Cài đặt nhà phát triển.</string>
+    <string name="splash_open_dev">Mở Cài đặt nhà phát triển</string>
+    <string name="splash_toast_off">Đã tắt SplashScreen (đã đồng bộ Cài đặt nhà phát triển)</string>
+    <string name="splash_toast_on">Đã bật SplashScreen (đã đồng bộ Cài đặt nhà phát triển)</string>
+    <string name="splash_toast_fail">Không thể tự đổi SplashScreen. Hãy bật mô-đun trong LSPosed (và buộc dừng launcher), cấp quyền root, hoặc tắt trong Cài đặt nhà phát triển.</string>
+    <string name="splash_dev_fail">Hãy bật Cài đặt nhà phát triển trong Cài đặt &gt; Giới thiệu điện thoại trước.</string>
 </resources>
 """,
     "values-ru": """<?xml version="1.0" encoding="utf-8"?>
@@ -2030,6 +2060,16 @@ LOCALES = {
     <string name="engine_mode_desc_orig">Активно: оригинал 1.8 без оптимизации (13-fetch шейдер, без ADPF, фикс. 18 мс lookahead, приоритет -4). Откройте приложение для сравнения.</string>
     <string name="engine_toast_opt">Включён режим «Оптимизировано» — откройте приложение</string>
     <string name="engine_toast_orig">Включён оригинал «Без оптимизации» — откройте приложение</string>
+    <string name="splash_section">Совет по отображению</string>
+    <string name="splash_title">SplashScreen</string>
+    <string name="splash_state_off">Выкл. (рекомендуется) · Синхр. с параметрами разработчика</string>
+    <string name="splash_state_on">Вкл. · Выключите для более красивой анимации Genie</string>
+    <string name="splash_note">Совет: отключите SplashScreen в параметрах разработчика телефона, чтобы анимация открытия Genie выглядела чище и плавнее. Переключатель синхронизируется напрямую с параметрами разработчика.</string>
+    <string name="splash_open_dev">Открыть параметры разработчика</string>
+    <string name="splash_toast_off">SplashScreen отключён (синхронизировано с параметрами разработчика)</string>
+    <string name="splash_toast_on">SplashScreen включён (синхронизировано с параметрами разработчика)</string>
+    <string name="splash_toast_fail">Не удалось переключить SplashScreen автоматически. Включите модуль в LSPosed (и перезапустите лаунчер), выдайте root или измените вручную в параметрах разработчика.</string>
+    <string name="splash_dev_fail">Сначала включите параметры разработчика в Настройках &gt; О телефоне.</string>
 </resources>
 """,
     "values-zh": """<?xml version="1.0" encoding="utf-8"?>
@@ -2102,6 +2142,16 @@ LOCALES = {
     <string name="engine_mode_desc_orig">当前：原版 1.8 未优化引擎（13 采样循环着色器、无 ADPF、固定 18 ms 前瞻、-4 优先级、全程覆盖层）。下次打开应用可直接对比。</string>
     <string name="engine_toast_opt">已切换至「已优化」模式 — 打开应用即可体验</string>
     <string name="engine_toast_orig">已切换至「未优化（原版）」— 打开应用即可对比</string>
+    <string name="splash_section">显示优化建议</string>
+    <string name="splash_title">SplashScreen</string>
+    <string name="splash_state_off">已关闭（推荐）· 与开发者选项同步</string>
+    <string name="splash_state_on">已开启 · 建议关闭以获得更美观的动画效果</string>
+    <string name="splash_note">提示：在手机“开发者选项”中关闭 SplashScreen，可让 Genie 打开应用动画更连贯美观。此开关与开发者选项实时双向同步。</string>
+    <string name="splash_open_dev">打开开发者选项</string>
+    <string name="splash_toast_off">已关闭 SplashScreen（已与开发者选项同步）</string>
+    <string name="splash_toast_on">已开启 SplashScreen（已与开发者选项同步）</string>
+    <string name="splash_toast_fail">无法自动切换 SplashScreen。请在 LSPosed 中启用模块并重启桌面、授予 Root 权限，或在开发者选项中手动关闭。</string>
+    <string name="splash_dev_fail">请先在系统设置 &gt; 关于手机中开启开发者选项。</string>
 </resources>
 """,
     "values-zh-rTW": """<?xml version="1.0" encoding="utf-8"?>
@@ -2174,6 +2224,16 @@ LOCALES = {
     <string name="engine_mode_desc_orig">目前：原版 1.8 未最佳化引擎（13 取樣迴圈著色器、無 ADPF、固定 18 ms 前瞻、-4 優先級、全程覆蓋層）。下次開啟應用程式可直接對比。</string>
     <string name="engine_toast_opt">已切換至「已最佳化」模式 — 開啟應用程式即可體驗</string>
     <string name="engine_toast_orig">已切換至「未最佳化（原版）」— 開啟應用程式即可對比</string>
+    <string name="splash_section">顯示最佳化建議</string>
+    <string name="splash_title">SplashScreen</string>
+    <string name="splash_state_off">已關閉（建議）· 與開發人員選項同步</string>
+    <string name="splash_state_on">已開啟 · 建議關閉以獲得更美觀的動畫效果</string>
+    <string name="splash_note">提示：在手機「開發人員選項」中關閉 SplashScreen，可讓 Genie 開啟應用程式動畫更連貫美觀。此開關與開發人員選項即時雙向同步。</string>
+    <string name="splash_open_dev">開啟開發人員選項</string>
+    <string name="splash_toast_off">已關閉 SplashScreen（已與開發人員選項同步）</string>
+    <string name="splash_toast_on">已開啟 SplashScreen（已與開發人員選項同步）</string>
+    <string name="splash_toast_fail">無法自動切換 SplashScreen。請在 LSPosed 中啟用模組並重新啟動桌面、授予 Root 權限，或在開發人員選項中手動關閉。</string>
+    <string name="splash_dev_fail">請先在系統設定 &gt; 關於手機中開啟開發人員選項。</string>
 </resources>
 """,
 }
@@ -2230,6 +2290,16 @@ extra_pub = """    <public type="string" name="force_stop_launcher" id="0x7f0400
     <public type="string" name="engine_mode_desc_orig" id="0x7f040041" />
     <public type="string" name="engine_toast_opt" id="0x7f040042" />
     <public type="string" name="engine_toast_orig" id="0x7f040043" />
+    <public type="string" name="splash_section" id="0x7f040044" />
+    <public type="string" name="splash_title" id="0x7f040045" />
+    <public type="string" name="splash_state_off" id="0x7f040046" />
+    <public type="string" name="splash_state_on" id="0x7f040047" />
+    <public type="string" name="splash_note" id="0x7f040048" />
+    <public type="string" name="splash_open_dev" id="0x7f040049" />
+    <public type="string" name="splash_toast_off" id="0x7f04004a" />
+    <public type="string" name="splash_toast_on" id="0x7f04004b" />
+    <public type="string" name="splash_toast_fail" id="0x7f04004c" />
+    <public type="string" name="splash_dev_fail" id="0x7f04004d" />
 </resources>"""
 assert "</resources>" in pub
 public_path.write_text(pub.replace("</resources>", extra_pub, 1), encoding="utf-8")
@@ -2250,8 +2320,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.2.1-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20201").strip()
+app_version = os.environ.get("APP_VERSION", "2.2.2-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20202").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

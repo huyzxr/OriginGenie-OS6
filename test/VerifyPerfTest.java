@@ -23,6 +23,7 @@ public final class VerifyPerfTest {
         testGlobalRomDetection();
         testAuthorVersion();
         testInAppUpdater();
+        testSplashScreenToggle();
         System.out.println("ALL_PERF_TESTS_PASSED");
     }
 
@@ -522,6 +523,23 @@ public final class VerifyPerfTest {
                 "notes cleaned: " + notes);
         check("2.33 MB".equals(InAppUpdater.formatBytes(2446958L)), "format MB");
         check("512 KB".equals(InAppUpdater.formatBytes(512 * 1024L)), "format KB");
+    }
+
+    private static void testSplashScreenToggle() {
+        check("splash_screen_use_legacy_v2".equals(SplashScreenToggle.SETTING_KEY), "exact Vivo Dev Options key");
+        check(SplashScreenToggle.DEFAULT_VALUE == 1, "default ON matches SplashScreenUseLegacyController");
+        check(SplashScreenToggle.isValidSettingValue(0), "0 valid");
+        check(SplashScreenToggle.isValidSettingValue(1), "1 valid");
+        check(!SplashScreenToggle.isValidSettingValue(-1), "-1 rejected");
+        check(!SplashScreenToggle.isValidSettingValue(2), "2 rejected");
+        check(SplashScreenToggle.toSettingValue(false) == 0, "OFF -> 0 (Developer Options OFF)");
+        check(SplashScreenToggle.toSettingValue(true) == 1, "ON -> 1 (Developer Options ON)");
+        check(!SplashScreenToggle.fromSettingValue(0), "0 -> OFF");
+        check(SplashScreenToggle.fromSettingValue(1), "1 -> ON");
+        check("settings put system splash_screen_use_legacy_v2 0".equals(
+                SplashScreenToggle.buildSettingsPutCommand(0)), "off shell cmd exact");
+        check("settings put system splash_screen_use_legacy_v2 1".equals(
+                SplashScreenToggle.buildSettingsPutCommand(1)), "on shell cmd exact");
     }
 
     private static void check(boolean cond, String msg) {
