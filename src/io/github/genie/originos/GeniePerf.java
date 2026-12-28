@@ -1,6 +1,7 @@
 package io.github.genie.originos;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -35,30 +36,31 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Zero-visual-loss performance and anti-lag engine for OriginGenie (v1.8.8).
+ * Dual-mode performance engine for OriginGenie (v1.9.0):
+ * supports live A/B switching between the authentic original OriginGenie 1.8 engine
+ * ("Unoptimized") and Smooth Engine v1.9.0 ("Optimized", default) with zero launcher restart.
  *
- * Optimizations (both China & Global OriginOS 5/6/7 across Adreno & Mali GPUs):
- *  1. Android ADPF (PerformanceHintManager) hardware CPU/GPU boost active ONLY during the ~300 ms
- *     animation window, with automatic target refresh-period tracking (60/90/120/144 Hz).
- *  2. One-shot background AGSL shader & GPU PSO pipeline pre-warm 2 s after launcher startup so
- *     even the very first app launch has zero shader-compilation stutter.
- *  3. Dedicated CPU priority separation: render & presenter threads run at URGENT_DISPLAY (-8)
- *     while background layer capture runs at DEFAULT (0) so screenshots never preempt drawing.
- *  4. Zero-allocation, precomputed-LUT Sheet outline builder (bit-exact identical Path to upstream
- *     Sheet.outline(), eliminating ~200 boxed Float/lambda allocations & 52 trig calls per frame).
- *  5. Lean 2-tier scanline-adaptive AGSL warp shader (5 texture ops compiled, zero Mali register
- *     spilling) + safe presenter-thread SyncFence await + 2-frame GPU in-flight backpressure.
- *  6. Cold-start-throttled ScreenCapture recapture, monotonic LTPO lookahead, 400 ms prefs stat()
- *     debounce on the launcher main thread, and leak-free temporary Bitmap/Transaction cleanup.
+ * Optimized mode includes:
+ *  1. Android ADPF (PerformanceHintManager) CPU/GPU boost active ONLY during the ~300 ms
+ *     animation window, synced to live 60/90/120/144 Hz refresh periods.
+ *  2. One-shot background AGSL shader & GPU PSO pre-warm 2 s after launcher startup.
+ *  3. CPU thread priority separation (-8 render/presenter vs 0 capture; -4/-4/-4 when unoptimized).
+ *  4. Zero-GC precomputed-LUT Sheet outline builder (vs live Math.cos/sin in unoptimized mode).
+ *  5. Lean 2-tier 5-fetch AGSL warp shader (vs original 1.8 4-iter 13-fetch loop shader).
+ *  6. 2-frame GPU in-flight backpressure & 15s / 3-slot warm VRAM pool (vs 5 / 5s / 5-slot).
+ *  7. Cold-start-throttled ScreenCapture recapture + monotonic LTPO lookahead + 250 ms prefs
+ *     stat() debounce + seamless reversible native StatusBar handoff once opening settles.
  */
 public final class GeniePerf {
+
+    public static final String PREF_KEY_OPTIMIZED = "engine_optimized";
 
     public static final double DEFAULT_AHEAD_SEC = 0.018d;
     private static final double MIN_AHEAD_SEC = 0.012d;
     private static final double MAX_AHEAD_SEC = 0.032d;
     private static final double MAX_SLEW_SEC = 0.0005d;
 
-    private static final long PREFS_DEBOUNCE_MS = 400L;
+    private static final long PREFS_DEBOUNCE_MS = 250L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
     private static final long DEFAULT_FRAME_PERIOD_NS = 8_333_333L; // 120 Hz
     private static final long MIN_FRAME_PERIOD_NS = 6_000_000L;     // ~166 Hz
@@ -66,6 +68,36 @@ public final class GeniePerf {
     private static final long MIN_WORK_REPORT_NS = 500_000L;
     private static final long MAX_WORK_REPORT_NS = 100_000_000L;
 
+    /** Verbatim upstream OriginGenie 1.8 AGSL shader (4-iteration 8-tap loop = 13 fetches). */
+    public static final String ORIGINAL_SHADER =
+            "\n            uniform shader page;\n"
+            + "            uniform float2 size;\n"
+            + "            uniform float2 span;\n"
+            + "            uniform float4 left;\n"
+            + "            uniform float4 right;\n"
+            + "            uniform float squeeze;\n"
+            + "            uniform float hanging;\n"
+            + "            float edge(float4 e, float q) { return e.x + q * (e.y + q * (e.z + q * e.w)); }\n"
+            + "            half4 at(float2 p) {\n"
+            + "                float q = clamp((p.y - span.x) / (span.y - span.x), 0.0, 1.0);\n"
+            + "                float l = edge(left, q);\n"
+            + "                float u = clamp((p.x - l) / max(edge(right, q) - l, 1.0), 0.0, 1.0);\n"
+            + "                float t = mix(q, 1.0 - q, hanging);\n"
+            + "                float b = 1.0 + squeeze;\n"
+            + "                float v = 2.0 * t / (b + sqrt(max(b * b - 4.0 * squeeze * t, 0.0)));\n"
+            + "                return page.eval(float2(u, mix(v, 1.0 - v, hanging)) * size);\n"
+            + "            }\n"
+            + "            half4 main(float2 p) {\n"
+            + "                half4 sum = half4(0.0);\n"
+            + "                for (int i = 0; i < 4; i++) {\n"
+            + "                    float y = p.y - 0.375 + 0.25 * float(i);\n"
+            + "                    sum += at(float2(p.x - 0.25, y)) + at(float2(p.x + 0.25, y));\n"
+            + "                }\n"
+            + "                return sum * 0.125;\n"
+            + "            }\n"
+            + "        ";
+
+    /** Lean 2-tier scanline-adaptive AGSL shader (5 texture ops, zero Mali register spilling). */
     public static final String SHADER =
             "\n            uniform shader page;\n"
             + "            uniform float2 size;\n"
@@ -130,6 +162,9 @@ public final class GeniePerf {
         }
     };
 
+    // Live A/B engine mode flag (true = Optimized Smooth Engine, false = Original 1.8 engine)
+    private static volatile boolean optimized = true;
+
     // ADPF + Worker Thread + Prewarm state
     private static final Object ADPF_LOCK = new Object();
     private static final Set<Object> ACTIVE_SESSIONS = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -139,6 +174,7 @@ public final class GeniePerf {
     private static volatile long adpfTargetNanos = DEFAULT_FRAME_PERIOD_NS;
     private static volatile int renderTid;
     private static volatile int presenterTid;
+    private static volatile int captureTid;
     private static volatile Handler renderHandler;
     private static volatile long lastSubmitNanos;
     private static volatile long lastPrefsCheckMs;
@@ -146,6 +182,82 @@ public final class GeniePerf {
     private static final Runnable ADPF_IDLE_CLOSE = GeniePerf::closeAdpfIfIdle;
 
     private GeniePerf() {}
+
+    /** Returns true when Smooth Engine optimizations are active; false for authentic original 1.8 mode. */
+    public static boolean isOptimized() {
+        return optimized;
+    }
+
+    /** Syncs the live A/B engine mode from XSharedPreferences on every app open/close. */
+    public static void syncFromPrefs(SharedPreferences prefs) {
+        if (prefs == null) return;
+        try {
+            setOptimized(prefs.getBoolean(PREF_KEY_OPTIMIZED, true));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Switches engine mode live and updates worker thread priorities & ADPF state immediately. */
+    public static void setOptimized(boolean enabled) {
+        if (enabled == optimized) return;
+        optimized = enabled;
+        applyWorkerPriorities(enabled);
+        if (!enabled) {
+            synchronized (ADPF_LOCK) {
+                Handler rh = renderHandler;
+                if (rh != null) {
+                    rh.removeCallbacks(ADPF_IDLE_CLOSE);
+                }
+                closeAdpfLocked();
+            }
+        }
+    }
+
+    private static void applyWorkerPriorities(boolean enabled) {
+        int drawPrio = enabled ? Process.THREAD_PRIORITY_URGENT_DISPLAY : Process.THREAD_PRIORITY_DISPLAY;
+        int capPrio = enabled ? Process.THREAD_PRIORITY_DEFAULT : Process.THREAD_PRIORITY_DISPLAY;
+        setTidPriorityQuietly(renderTid, drawPrio);
+        setTidPriorityQuietly(presenterTid, drawPrio);
+        setTidPriorityQuietly(captureTid, capPrio);
+    }
+
+    private static void setTidPriorityQuietly(int tid, int prio) {
+        if (tid <= 0) return;
+        try {
+            Process.setThreadPriority(tid, prio);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Returns the active AGSL shader source for the selected engine mode. */
+    public static String activeShaderSource() {
+        return optimized ? SHADER : ORIGINAL_SHADER;
+    }
+
+    /** Creates the Genie warp RuntimeShader matching the active engine mode (Optimized vs Original 1.8). */
+    public static RuntimeShader createPageShader() {
+        return new RuntimeShader(activeShaderSource());
+    }
+
+    /** GPU in-flight frame cap: 2 in Optimized mode, 5 (unlimited) in Original 1.8 mode. */
+    public static int maxInFlightFrames() {
+        return optimized ? 2 : 5;
+    }
+
+    /** Warm VRAM pool spare slot cap: 3 in Optimized mode, 5 in Original 1.8 mode. */
+    public static int poolMaxSpare() {
+        return optimized ? 3 : 5;
+    }
+
+    /** Warm VRAM pool retention duration: 15 s in Optimized mode, 5 s in Original 1.8 mode. */
+    public static long poolKeepMs() {
+        return optimized ? 15_000L : 5_000L;
+    }
+
+    /** Warm VRAM pool tidy delay: 15.1 s in Optimized mode, 5.1 s in Original 1.8 mode. */
+    public static long poolTidyDelayMs() {
+        return optimized ? 15_100L : 5_100L;
+    }
 
     /**
      * Initializes launcher-process helpers once from HomePicture.register(Context):
@@ -174,7 +286,9 @@ public final class GeniePerf {
                 try {
                     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
                     SystemClock.sleep(2000L);
-                    prewarmShaderPipeline();
+                    if (optimized) {
+                        prewarmShaderPipeline();
+                    }
                 } catch (Throwable ignored) {
                 }
             }, "genie-warmup");
@@ -185,8 +299,8 @@ public final class GeniePerf {
     }
 
     /**
-     * Compiles and caches the AGSL RuntimeShader and its GPU PSO pipeline offscreen on a tiny
-     * 16x16 HardwareBuffer, then frees all native resources immediately.
+     * Compiles and caches the optimized AGSL RuntimeShader and its GPU PSO pipeline offscreen
+     * on a tiny 16x16 HardwareBuffer, then frees all native resources immediately.
      */
     private static void prewarmShaderPipeline() {
         Bitmap bmp = null;
@@ -258,11 +372,12 @@ public final class GeniePerf {
     }
 
     /**
-     * Starts an URGENT_DISPLAY (-8) HandlerThread for Genie rendering or presentation and records
-     * its native kernel TID for Android ADPF PerformanceHintManager boosting.
+     * Starts a HandlerThread for Genie rendering or presentation (-8 in Optimized mode, -4 in
+     * Original 1.8 mode) and records its native kernel TID for live mode/ADPF control.
      */
     public static Handler startWorker(String name, boolean isRender) {
-        HandlerThread ht = new HandlerThread(name, Process.THREAD_PRIORITY_URGENT_DISPLAY);
+        int prio = optimized ? Process.THREAD_PRIORITY_URGENT_DISPLAY : Process.THREAD_PRIORITY_DISPLAY;
+        HandlerThread ht = new HandlerThread(name, prio);
         ht.start();
         Handler h = new Handler(ht.getLooper());
         int tid = ht.getThreadId();
@@ -276,18 +391,20 @@ public final class GeniePerf {
     }
 
     /**
-     * Starts the background SurfaceFlinger layer-capture HandlerThread at DEFAULT (0) priority so
-     * screenshot probing never preempts URGENT_DISPLAY (-8) rendering/presentation on big cores.
+     * Starts the background SurfaceFlinger layer-capture HandlerThread (0 in Optimized mode so it
+     * never preempts rendering/presenting; -4 in Original 1.8 mode).
      */
     public static Handler startCaptureWorker() {
-        HandlerThread ht = new HandlerThread("genie-capture", Process.THREAD_PRIORITY_DEFAULT);
+        int prio = optimized ? Process.THREAD_PRIORITY_DEFAULT : Process.THREAD_PRIORITY_DISPLAY;
+        HandlerThread ht = new HandlerThread("genie-capture", prio);
         ht.start();
+        captureTid = ht.getThreadId();
         return new Handler(ht.getLooper());
     }
 
-    /** Marks the start of an active Genie animation and activates ADPF CPU/GPU boosting. */
+    /** Marks the start of an active Genie animation and activates ADPF boost in Optimized mode. */
     public static void onAnimationBegin(Object session) {
-        if (session == null) return;
+        if (session == null || !optimized) return;
         synchronized (ADPF_LOCK) {
             ACTIVE_SESSIONS.add(session);
             Handler rh = renderHandler;
@@ -315,13 +432,15 @@ public final class GeniePerf {
         }
     }
 
-    /** Records the submission timestamp before HardwareBufferRenderer.draw() for real GPU timing. */
+    /** Records the submission timestamp before HardwareBufferRenderer.draw() in Optimized mode. */
     public static void markFrameSubmit() {
+        if (!optimized) return;
         lastSubmitNanos = System.nanoTime();
     }
 
     /** Reports actual end-to-end CPU+GPU frame duration to ADPF right after fence completion. */
     public static void reportGpuFrameDone() {
+        if (!optimized) return;
         long start = lastSubmitNanos;
         if (start <= 0L) return;
         PerformanceHintManager.Session sess = adpfSession;
@@ -350,7 +469,7 @@ public final class GeniePerf {
     }
 
     private static void ensureAdpfSessionLocked() {
-        if (adpfSession != null) return;
+        if (adpfSession != null || !optimized) return;
         PerformanceHintManager mgr = hintManager;
         if (mgr == null) return;
         int rTid = renderTid;
@@ -370,7 +489,6 @@ public final class GeniePerf {
             PerformanceHintManager.Session sess = mgr.createHintSession(tids, target);
             if (sess != null) {
                 adpfSession = sess;
-                // Prime initial frame so EAS boosts clocks immediately on frame 1
                 sess.reportActualWorkDuration(target);
             }
         } catch (Throwable ignored) {
@@ -410,11 +528,11 @@ public final class GeniePerf {
     }
 
     /**
-     * Debounces XSharedPreferences.hasFileChanged() stat() syscalls on the launcher main thread.
-     * Rapid back-to-back icon taps within 400 ms skip redundant disk stat(), while switching back
-     * from Settings always refreshes immediately.
+     * Debounces XSharedPreferences.hasFileChanged() stat() syscalls in Optimized mode (250 ms).
+     * In Original 1.8 mode, always checks on every app launch.
      */
     public static boolean shouldCheckPrefs() {
+        if (!optimized) return true;
         return shouldCheckPrefsAt(SystemClock.elapsedRealtime());
     }
 
@@ -432,8 +550,8 @@ public final class GeniePerf {
     }
 
     /**
-     * Builds the Genie outline Path directly with zero boxed Float/lambda allocations and
-     * precomputed cos/sin tables. Bit-exact identical vertex coordinates to upstream Sheet.outline().
+     * Builds the Genie outline Path. Uses precomputed cos/sin LUTs in Optimized mode (zero-GC)
+     * and live Math.cos/sin evaluation in Original 1.8 mode — bit-exact identical vertices in both.
      */
     public static void buildOutline(
             Path path, float top, float bottom, float radius, float[] left, float[] right) {
@@ -445,18 +563,39 @@ public final class GeniePerf {
         float botR = Math.max(0.0f, Math.min(radius, Math.min(botW, h) * 0.5f));
         float midSpan = h - topR - botR;
         float midStart = top + topR;
+        boolean useLut = optimized;
 
         // Right edge: top -> bottom (sign = -1.0f, first point uses moveTo)
         for (int i = 0; i <= 48; i++) {
             float y;
             float inset;
             if (i <= 12) {
-                y = top + ONE_MINUS_COS[i] * topR;
-                inset = topR * ONE_MINUS_SIN[i];
+                float omc;
+                float oms;
+                if (useLut) {
+                    omc = ONE_MINUS_COS[i];
+                    oms = ONE_MINUS_SIN[i];
+                } else {
+                    double a = (i * 1.5707963267948966d) / 12.0d;
+                    omc = (float) (1.0d - Math.cos(a));
+                    oms = (float) (1.0d - Math.sin(a));
+                }
+                y = top + omc * topR;
+                inset = topR * oms;
             } else if (i >= 36) {
                 int k = 48 - i;
-                y = bottom - ONE_MINUS_COS[k] * botR;
-                inset = botR * ONE_MINUS_SIN[k];
+                float omc;
+                float oms;
+                if (useLut) {
+                    omc = ONE_MINUS_COS[k];
+                    oms = ONE_MINUS_SIN[k];
+                } else {
+                    double a = (k * 1.5707963267948966d) / 12.0d;
+                    omc = (float) (1.0d - Math.cos(a));
+                    oms = (float) (1.0d - Math.sin(a));
+                }
+                y = bottom - omc * botR;
+                inset = botR * oms;
             } else {
                 y = midStart + (midSpan * (i - 12)) / 24.0f;
                 inset = 0.0f;
@@ -478,12 +617,32 @@ public final class GeniePerf {
             float y;
             float inset;
             if (i <= 12) {
-                y = top + ONE_MINUS_COS[i] * topR;
-                inset = topR * ONE_MINUS_SIN[i];
+                float omc;
+                float oms;
+                if (useLut) {
+                    omc = ONE_MINUS_COS[i];
+                    oms = ONE_MINUS_SIN[i];
+                } else {
+                    double a = (i * 1.5707963267948966d) / 12.0d;
+                    omc = (float) (1.0d - Math.cos(a));
+                    oms = (float) (1.0d - Math.sin(a));
+                }
+                y = top + omc * topR;
+                inset = topR * oms;
             } else if (i >= 36) {
                 int k = 48 - i;
-                y = bottom - ONE_MINUS_COS[k] * botR;
-                inset = botR * ONE_MINUS_SIN[k];
+                float omc;
+                float oms;
+                if (useLut) {
+                    omc = ONE_MINUS_COS[k];
+                    oms = ONE_MINUS_SIN[k];
+                } else {
+                    double a = (k * 1.5707963267948966d) / 12.0d;
+                    omc = (float) (1.0d - Math.cos(a));
+                    oms = (float) (1.0d - Math.sin(a));
+                }
+                y = bottom - omc * botR;
+                inset = botR * oms;
             } else {
                 y = midStart + (midSpan * (i - 12)) / 24.0f;
                 inset = 0.0f;
@@ -524,12 +683,7 @@ public final class GeniePerf {
         }
     }
 
-    /**
-     * Waits on the dedicated presenter thread for the GPU render SyncFence to signal so that:
-     *  - SurfaceFlinger receives an already-ready buffer (no default applyToken queue stall).
-     *  - Cold-start shader compilation stalls fall back cleanly instead of hiding the real window.
-     *  - FramePool's drawing flag reflects real GPU completion for 2-frame in-flight backpressure.
-     */
+    /** Waits on the dedicated presenter thread for the GPU render SyncFence to signal. */
     public static boolean awaitFence(SyncFence fence, Duration patience) {
         if (fence == null) return true;
         try {
@@ -540,10 +694,7 @@ public final class GeniePerf {
         }
     }
 
-    /**
-     * Presents a completed HardwareBuffer to SurfaceFlinger with a null acquire fence so the
-     * compositor latches immediately without stalling the launcher's default transaction queue.
-     */
+    /** Presents a completed HardwareBuffer to SurfaceFlinger with a null acquire fence. */
     public static boolean presentBuffer(
             SurfaceControl.Transaction tx,
             SurfaceControl target,
@@ -579,8 +730,7 @@ public final class GeniePerf {
 
     /**
      * Checks whether a captured HardwareBuffer-backed Bitmap has opaque app content without
-     * leaking temporary software copies. Samples the same 9x16 grid (>72 opaque pixels) as
-     * upstream, exits early as soon as either outcome is certain, and recycles any temporary copy.
+     * leaking temporary software copies.
      */
     public static boolean hasContent(Bitmap bitmap) {
         if (bitmap == null || bitmap.isRecycled()) return false;
@@ -633,14 +783,12 @@ public final class GeniePerf {
 
     /**
      * Checks whether an opening Genie animation has completely flattened to the full-screen target
-     * rectangle and SurfaceFlinger's underlying proxy is settled, so GenieSession can seamlessly
-     * hand off to the 100% native-resolution live app window & real StatusBar (still 100%
-     * reversible if the user swipes home during the animation tail).
+     * rectangle and SurfaceFlinger's underlying proxy is settled (Optimized mode only).
      */
     public static boolean isOpeningFlat(
             float progress, float openness, float cover, int drawn,
             WindowGeometry geometry, Sheet sheet) {
-        if (geometry == null || sheet == null) return false;
+        if (!optimized || geometry == null || sheet == null) return false;
         return isOpeningFlat(
                 progress, openness, cover, drawn,
                 geometry.getWidth(), geometry.getHeight(),
@@ -652,6 +800,7 @@ public final class GeniePerf {
             float progress, float openness, float cover, int drawn,
             int width, int height, float top, float bottom, float squeeze,
             float[] left, float[] right) {
+        if (!optimized) return false;
         if (drawn < 4 || progress < 0.994f || openness < 0.992f || cover > 0.01f) {
             return false;
         }
@@ -692,19 +841,15 @@ public final class GeniePerf {
 
     /**
      * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
-     * - When content is already visible (seen == true):
-     *   - Always recaptures immediately if recapture == true (leash adopted mid-animation).
-     *   - Never recaptures while closing an app.
-     *   - While opening, keeps refreshing smoothly every 6 ticks (~50 ms @ 120 Hz) without freezing
-     *     at openness > 0.80 so OriginOS 6's app StatusBar fade-in (0->1 over ~350 ms) and
-     *     splash->UI transitions stay live until seamless native handoff.
-     * - Before the first opaque frame (!seen):
-     *   - Captures immediately on tick <= 1 for warm apps, then throttles retries to every 4 ticks
-     *     even when captured(null) set recapture=true, cutting cold-start captureLayers + 8 MB
-     *     GPU->CPU readback stalls by 75%.
+     * - Original 1.8 mode (!optimized): exact upstream rule `recapture || (opening && ticks % 4 == 0)`.
+     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; smooth every-6-tick
+     *   refresh while opening & seen; zero extra captures while closing & seen.
      */
     public static boolean shouldRecapture(
             boolean recapture, boolean opening, boolean seen, int ticks, float openness) {
+        if (!optimized) {
+            return recapture || (opening && (ticks % 4) == 0);
+        }
         if (seen) {
             if (recapture) return true;
             if (!opening) return false;
@@ -720,11 +865,13 @@ public final class GeniePerf {
     }
 
     /**
-     * Monotonic, slew-limited presentation lookahead per animation session.
-     * Also keeps the active ADPF PerformanceHintManager session synced with the live display
-     * refresh period (60/90/120/144 Hz).
+     * Presentation lookahead per animation session.
+     * - Original 1.8 mode (!optimized): fixed 18 ms (0.018 s).
+     * - Optimized mode (optimized): monotonic slew-limited lookahead synced to 60/90/120/144 Hz
+     *   and ADPF target refresh period.
      */
     public static double lookaheadSeconds(Object session, Choreographer.FrameData data) {
+        if (!optimized) return DEFAULT_AHEAD_SEC;
         double raw = lookaheadSeconds(data);
         return smoothLookahead(session, raw);
     }
@@ -754,7 +901,7 @@ public final class GeniePerf {
      * (60/90/120/144 Hz or LTPO) from Choreographer's FrameTimeline timestamps.
      */
     public static double lookaheadSeconds(Choreographer.FrameData data) {
-        if (data == null) return DEFAULT_AHEAD_SEC;
+        if (!optimized || data == null) return DEFAULT_AHEAD_SEC;
         try {
             long frameTime = data.getFrameTimeNanos();
             Choreographer.FrameTimeline preferred = data.getPreferredFrameTimeline();
@@ -781,9 +928,13 @@ public final class GeniePerf {
         long delta = expectedPresentNanos - frameTimeNanos;
         if (delta <= 0L) return DEFAULT_AHEAD_SEC;
         double sec = delta * 1.0e-9d;
-        if (Double.isNaN(sec) || Double.isInfinite(sec)) return DEFAULT_AHEAD_SEC;
+        if (Double.isNaN(dOrZero(sec)) || Double.isInfinite(sec)) return DEFAULT_AHEAD_SEC;
         if (sec < MIN_AHEAD_SEC) return MIN_AHEAD_SEC;
         if (sec > MAX_AHEAD_SEC) return MAX_AHEAD_SEC;
         return sec;
+    }
+
+    private static double dOrZero(double v) {
+        return v;
     }
 }

@@ -15,9 +15,9 @@ BT="${BUILD_TOOLS_DIR:-$(find "$SDK/build-tools" -maxdepth 1 -mindepth 1 -type d
 ANDROID_JAR="${ANDROID_JAR:-$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -n 1)}"
 RES_JAR="${RES_JAR:-$SDK/platforms/android-28/android.jar}"
 
-export APP_VERSION="${APP_VERSION:-1.8.9-os56}"
-export APP_VERSION_CODE="${APP_VERSION_CODE:-10809}"
-APK_NAME="${APK_NAME:-OriginGenie-1.8.9-OS5-6-7.apk}"
+export APP_VERSION="${APP_VERSION:-1.9.0-os56}"
+export APP_VERSION_CODE="${APP_VERSION_CODE:-10900}"
+APK_NAME="${APK_NAME:-OriginGenie-1.9.0-OS5-6-7.apk}"
 
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
@@ -41,6 +41,7 @@ apktool d -q -r -f -o "$BUILD/os6_smali" "$BUILD/dex/os6.apk"
 cp "$BUILD"/os6_smali/smali/io/github/genie/originos/Os6Contract*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/Os5Contract*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/GeniePerf*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/EngineModeToggle*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/ForceStopLauncher*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AppLocale*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AuthorGitHub*.smali \

@@ -10,6 +10,7 @@ public final class VerifyPerfTest {
         testShaderStructure();
         testShouldRecapture();
         testOpeningHandoffFlatCheck();
+        testEngineModeAbToggle();
         testLookaheadSeconds();
         testAdpfAndPrefsDebounce();
         testZeroAllocOutlineBitExact();
@@ -105,6 +106,41 @@ public final class VerifyPerfTest {
                 "drawn < 4 must not hand off");
     }
 
+    private static void testEngineModeAbToggle() {
+        float[] flatLeft = {0.0f, 0.0f, 0.0f, 0.0f};
+        float[] flatRight = {1260.0f, 0.0f, 0.0f, 0.0f};
+
+        // Switch to Original 1.8 (Unoptimized) mode
+        GeniePerf.setOptimized(false);
+        check(!GeniePerf.isOptimized(), "unoptimized flag");
+        check(GeniePerf.activeShaderSource().equals(GeniePerf.ORIGINAL_SHADER), "original 13-fetch shader selected");
+        check(GeniePerf.ORIGINAL_SHADER.contains("for (int i = 0; i < 4; i++)"), "original 4-iter loop intact");
+        check(GeniePerf.maxInFlightFrames() == 5, "original unlimited in-flight");
+        check(GeniePerf.poolMaxSpare() == 5, "original 5 spare slots");
+        check(GeniePerf.poolKeepMs() == 5_000L, "original 5s pool keep");
+        check(GeniePerf.poolTidyDelayMs() == 5_100L, "original 5.1s tidy delay");
+        check(GeniePerf.shouldCheckPrefs(), "original always checks prefs");
+        // Original recapture rule: recapture || (opening && ticks % 4 == 0)
+        check(GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "original recaptures on tick 2 when flagged");
+        check(GeniePerf.shouldRecapture(false, true, true, 4, 0.9f), "original recaptures every 4 ticks");
+        // Original disables early native handoff
+        check(!GeniePerf.isOpeningFlat(0.998f, 0.998f, 0.0f, 12, 1260, 2800, 0.0f, 2800.0f, 0.0f, flatLeft, flatRight),
+                "original disables early opening handoff");
+        approx(GeniePerf.lookaheadSeconds(new Object(), null), 0.018, 1e-6, "original fixed 18ms lookahead");
+
+        // Switch back to Optimized mode
+        GeniePerf.setOptimized(true);
+        check(GeniePerf.isOptimized(), "optimized flag restored");
+        check(GeniePerf.activeShaderSource().equals(GeniePerf.SHADER), "optimized 5-fetch shader selected");
+        check(GeniePerf.maxInFlightFrames() == 2, "optimized 2-frame GPU cap");
+        check(GeniePerf.poolMaxSpare() == 3, "optimized 3 spare slots");
+        check(GeniePerf.poolKeepMs() == 15_000L, "optimized 15s pool keep");
+        check(GeniePerf.poolTidyDelayMs() == 15_100L, "optimized 15.1s tidy delay");
+        check(!GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "optimized throttles cold recapture");
+        check(GeniePerf.isOpeningFlat(0.998f, 0.998f, 0.0f, 12, 1260, 2800, 0.0f, 2800.0f, 0.0f, flatLeft, flatRight),
+                "optimized enables early opening handoff");
+    }
+
     private static void testLookaheadSeconds() {
         long base = 1_000_000_000L;
         // 144Hz steady next timeline (~14ms)
@@ -144,13 +180,14 @@ public final class VerifyPerfTest {
         check(GeniePerf.clampWorkDuration(4_200_000L) == 4_200_000L, "mid work duration preserved");
         check(GeniePerf.clampWorkDuration(500_000_000L) == 100_000_000L, "max work duration clamped");
 
-        // XSharedPreferences stat() debounce (400 ms)
+        // XSharedPreferences stat() debounce (250 ms in Optimized mode)
+        GeniePerf.setOptimized(true);
         GeniePerf.resetPrefsDebounceForTest();
         check(GeniePerf.shouldCheckPrefsAt(1000L), "first check always runs");
         check(!GeniePerf.shouldCheckPrefsAt(1100L), "100ms skipped");
-        check(!GeniePerf.shouldCheckPrefsAt(1399L), "399ms skipped");
-        check(GeniePerf.shouldCheckPrefsAt(1400L), "400ms runs");
-        check(!GeniePerf.shouldCheckPrefsAt(1500L), "100ms after refresh skipped");
+        check(!GeniePerf.shouldCheckPrefsAt(1249L), "249ms skipped");
+        check(GeniePerf.shouldCheckPrefsAt(1250L), "250ms runs");
+        check(!GeniePerf.shouldCheckPrefsAt(1350L), "100ms after refresh skipped");
         check(GeniePerf.shouldCheckPrefsAt(500L), "clock wraparound safely refreshes");
     }
 

@@ -244,7 +244,7 @@ hook_patch = """    .line 18
     goto :goto_1"""
 h_src = h_src.replace(hook_anchor, hook_patch, 1)
 
-# 1d4b. Debounce XSharedPreferences.hasFileChanged() stat() syscalls on launcher main thread (400 ms)
+# 1d4b. Debounce XSharedPreferences.hasFileChanged() + sync live A/B engine mode
 prefs_anchor = """    .line 33
     invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->hasFileChanged()Z
 
@@ -252,7 +252,13 @@ prefs_anchor = """    .line 33
 
     if-eqz v0, :cond_0
 
-    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V"""
+    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V
+
+    .line 34
+    :cond_0
+    sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;
+
+    check-cast p0, Landroid/content/SharedPreferences;"""
 assert h_src.count(prefs_anchor) == 1, "HookEntry prefs hasFileChanged anchor not uniquely found"
 prefs_patch = """    .line 33
     invoke-static {}, Lio/github/genie/originos/GeniePerf;->shouldCheckPrefs()Z
@@ -267,7 +273,15 @@ prefs_patch = """    .line 33
 
     if-eqz v0, :cond_0
 
-    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V"""
+    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V
+
+    .line 34
+    :cond_0
+    check-cast p0, Landroid/content/SharedPreferences;
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->syncFromPrefs(Landroid/content/SharedPreferences;)V
+
+    sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;"""
 hook_path.write_text(h_src.replace(prefs_anchor, prefs_patch, 1), encoding="utf-8")
 
 hs_path = apk_dir / "smali/io/github/genie/originos/HomeStore.smali"
@@ -347,6 +361,25 @@ header_patch = """    invoke-virtual {v1, v2, v4, v5, v6}, Landroid/widget/TextV
     .line 112
     new-instance v1, Lio/github/genie/originos/Preview;"""
 s_src = s_src.replace(header_anchor, header_patch, 1)
+
+engine_anchor = """    .line 123
+    check-cast v1, Landroid/view/View;
+
+    invoke-virtual {v13, v1}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
+
+    .line 126
+    sget v1, Lio/github/genie/originos/R$string;->opening:I"""
+assert s_src.count(engine_anchor) == 1, "SettingsActivity engine mode anchor not uniquely found"
+engine_patch = """    .line 123
+    check-cast v1, Landroid/view/View;
+
+    invoke-virtual {v13, v1}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;)V
+
+    invoke-static {v13}, Lio/github/genie/originos/EngineModeToggle;->attach(Landroid/widget/LinearLayout;)V
+
+    .line 126
+    sget v1, Lio/github/genie/originos/R$string;->opening:I"""
+s_src = s_src.replace(engine_anchor, engine_patch, 1)
 
 settings_anchor = """    check-cast v1, Landroid/view/View;
 
@@ -546,27 +579,45 @@ NEW_SHADER = (
     r'        "'
 )
 
-for shader_file in ("Sheet.smali", "GenieSession.smali", "Preview.smali"):
+for shader_file in ("Sheet.smali", "Preview.smali"):
     sp = apk_dir / "smali/io/github/genie/originos" / shader_file
     stxt = sp.read_text(encoding="utf-8")
     assert stxt.count(OLD_SHADER) == 1, f"AGSL shader literal not uniquely found in {shader_file}"
     sp.write_text(stxt.replace(OLD_SHADER, NEW_SHADER, 1), encoding="utf-8")
 
-# 1h-2. FramePool.smali: balanced 15s / 3-slot warm VRAM pool, 2-frame GPU in-flight backpressure,
-#       and safe presenter-thread fence await (prevents SurfaceFlinger default applyToken stalls)
+# GenieSession.smali creates its RuntimeShader dynamically via GeniePerf.createPageShader()
+# so the user can live-switch between Original 1.8 (13-fetch loop) and Optimized (5-fetch 2-tier)
+gs_shader_path = apk_dir / "smali/io/github/genie/originos/GenieSession.smali"
+gs_shader_src = gs_shader_path.read_text(encoding="utf-8")
+gs_shader_old = (
+    "    new-instance p1, Landroid/graphics/RuntimeShader;\n\n"
+    f"    const-string p2, {OLD_SHADER}\n\n"
+    "    invoke-direct {p1, p2}, Landroid/graphics/RuntimeShader;-><init>(Ljava/lang/String;)V"
+)
+gs_shader_new = (
+    "    invoke-static {}, Lio/github/genie/originos/GeniePerf;->createPageShader()Landroid/graphics/RuntimeShader;\n\n"
+    "    move-result-object p1"
+)
+assert gs_shader_src.count(gs_shader_old) == 1, "GenieSession RuntimeShader init anchor not uniquely found"
+gs_shader_path.write_text(gs_shader_src.replace(gs_shader_old, gs_shader_new, 1), encoding="utf-8")
+
+# 1h-2. FramePool.smali: live A/B pool retention (15s/3-slot vs 5s/5-slot), GPU in-flight cap (2 vs 5),
+#       and safe presenter-thread fence await with ADPF GPU timing feedback
 fp_path = apk_dir / "smali/io/github/genie/originos/FramePool.smali"
 fp_src = fp_path.read_text(encoding="utf-8")
 
-assert fp_src.count(".field public static final KEEP_MS:J = 0x1388L") == 1
+assert fp_src.count("const-wide/16 v2, 0x1388") == 1
 fp_src = fp_src.replace(
-    ".field public static final KEEP_MS:J = 0x1388L",
-    ".field public static final KEEP_MS:J = 0x3a98L",
+    "const-wide/16 v2, 0x1388",
+    "invoke-static {}, Lio/github/genie/originos/GeniePerf;->poolKeepMs()J\n\n    move-result-wide v2",
     1,
 )
-assert fp_src.count("const-wide/16 v2, 0x1388") == 1
-fp_src = fp_src.replace("const-wide/16 v2, 0x1388", "const-wide/16 v2, 0x3a98", 1)
 assert fp_src.count("const-wide/16 v2, 0x13ec") == 1
-fp_src = fp_src.replace("const-wide/16 v2, 0x13ec", "const-wide/16 v2, 0x3afc", 1)
+fp_src = fp_src.replace(
+    "const-wide/16 v2, 0x13ec",
+    "invoke-static {}, Lio/github/genie/originos/GeniePerf;->poolTidyDelayMs()J\n\n    move-result-wide v2",
+    1,
+)
 
 spare_cap_old = """    sget-object v2, Lio/github/genie/originos/FramePool;->spare:Ljava/util/ArrayList;
 
@@ -577,7 +628,11 @@ spare_cap_old = """    sget-object v2, Lio/github/genie/originos/FramePool;->spa
     const/4 v4, 0x5
 
     if-ge v3, v4, :cond_2"""
-spare_cap_new = spare_cap_old.replace("const/4 v4, 0x5", "const/4 v4, 0x3", 1)
+spare_cap_new = spare_cap_old.replace(
+    "const/4 v4, 0x5",
+    "invoke-static {}, Lio/github/genie/originos/GeniePerf;->poolMaxSpare()I\n\n    move-result v4",
+    1,
+)
 assert fp_src.count(spare_cap_old) == 1, "FramePool.finish spare cap anchor not uniquely found"
 fp_src = fp_src.replace(spare_cap_old, spare_cap_new, 1)
 
@@ -652,7 +707,9 @@ fp_bp_new = """    .line 72
 
     add-int/lit8 v6, v6, 0x1
 
-    const/4 v7, 0x2
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->maxInFlightFrames()I
+
+    move-result v7
 
     if-lt v6, v7, :bp_next
 
@@ -1423,6 +1480,13 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="upd_tap_hint">Tap to update</string>
     <string name="gh_smooth_title">Download SmoothOrigin</string>
     <string name="gh_smooth_sub">Smooth app open/close for OriginOS</string>
+    <string name="engine_mode_title">Engine mode</string>
+    <string name="engine_mode_orig">Unoptimized (1.8)</string>
+    <string name="engine_mode_opt">Optimized</string>
+    <string name="engine_mode_desc_opt">Active: Optimized Smooth Engine (ADPF boost, 5-fetch shader, -8/0 CPU priority, adaptive Hz/LTPO, crisp StatusBar handoff). Applies on next app open.</string>
+    <string name="engine_mode_desc_orig">Active: Original 1.8 engine (13-fetch loop shader, no ADPF, fixed 18 ms lookahead, -4 priority, full-tail overlay). Open an app to compare.</string>
+    <string name="engine_toast_opt">Switched to Optimized mode — open an app to compare</string>
+    <string name="engine_toast_orig">Switched to Unoptimized (original 1.8) — open an app to compare</string>
 </resources>"""
 assert "</resources>" in strings
 strings = strings.replace(old_desc, new_desc, 1).replace("</resources>", extra_en, 1)
@@ -1492,6 +1556,13 @@ LOCALES = {
     <string name="upd_tap_hint">Nhấn để cập nhật</string>
     <string name="gh_smooth_title">Tải SmoothOrigin</string>
     <string name="gh_smooth_sub">Đóng mở ứng dụng mượt mà cho OriginOS</string>
+    <string name="engine_mode_title">Chế độ động cơ</string>
+    <string name="engine_mode_orig">Chưa tối ưu (gốc)</string>
+    <string name="engine_mode_opt">Đã tối ưu</string>
+    <string name="engine_mode_desc_opt">Đang bật: Chế độ tối ưu (ADPF, shader 5-fetch, ưu tiên CPU -8/0, tự thích ứng Hz/LTPO, thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
+    <string name="engine_mode_desc_orig">Đang bật: Bản gốc 1.8 chưa tối ưu (shader 13-fetch, không ADPF, lookahead 18 ms cố định, ưu tiên -4, overlay phủ hết hoạt ảnh). Mở app để so sánh trực tiếp.</string>
+    <string name="engine_toast_opt">Đã bật chế độ Đã tối ưu — mở app để cảm nhận</string>
+    <string name="engine_toast_orig">Đã bật bản gốc Chưa tối ưu — mở app để so sánh</string>
 </resources>
 """,
     "values-ru": """<?xml version="1.0" encoding="utf-8"?>
@@ -1557,6 +1628,13 @@ LOCALES = {
     <string name="upd_tap_hint">Нажмите для обновления</string>
     <string name="gh_smooth_title">Скачать SmoothOrigin</string>
     <string name="gh_smooth_sub">Плавное открытие и закрытие приложений OriginOS</string>
+    <string name="engine_mode_title">Режим движка</string>
+    <string name="engine_mode_orig">Без оптимизации</string>
+    <string name="engine_mode_opt">Оптимизировано</string>
+    <string name="engine_mode_desc_opt">Активно: Smooth Engine (ADPF, 5-fetch шейдер, приоритет CPU -8/0, адаптивные Гц/LTPO, чёткая строка состояния). Применится при следующем открытии.</string>
+    <string name="engine_mode_desc_orig">Активно: оригинал 1.8 без оптимизации (13-fetch шейдер, без ADPF, фикс. 18 мс lookahead, приоритет -4). Откройте приложение для сравнения.</string>
+    <string name="engine_toast_opt">Включён режим «Оптимизировано» — откройте приложение</string>
+    <string name="engine_toast_orig">Включён оригинал «Без оптимизации» — откройте приложение</string>
 </resources>
 """,
     "values-zh": """<?xml version="1.0" encoding="utf-8"?>
@@ -1622,6 +1700,13 @@ LOCALES = {
     <string name="upd_tap_hint">点击立即更新</string>
     <string name="gh_smooth_title">下载 SmoothOrigin</string>
     <string name="gh_smooth_sub">OriginOS 应用打开/关闭流畅优化模块</string>
+    <string name="engine_mode_title">引擎模式</string>
+    <string name="engine_mode_orig">未优化（原版）</string>
+    <string name="engine_mode_opt">已优化</string>
+    <string name="engine_mode_desc_opt">当前：已优化丝滑引擎（ADPF 提频、5 采样着色器、-8/0 线程优先级、自适应刷新率与清晰状态栏交接）。下次打开应用立即生效。</string>
+    <string name="engine_mode_desc_orig">当前：原版 1.8 未优化引擎（13 采样循环着色器、无 ADPF、固定 18 ms 前瞻、-4 优先级、全程覆盖层）。下次打开应用可直接对比。</string>
+    <string name="engine_toast_opt">已切换至「已优化」模式 — 打开应用即可体验</string>
+    <string name="engine_toast_orig">已切换至「未优化（原版）」— 打开应用即可对比</string>
 </resources>
 """,
     "values-zh-rTW": """<?xml version="1.0" encoding="utf-8"?>
@@ -1687,6 +1772,13 @@ LOCALES = {
     <string name="upd_tap_hint">點擊立即更新</string>
     <string name="gh_smooth_title">下載 SmoothOrigin</string>
     <string name="gh_smooth_sub">OriginOS 應用程式開啟/關閉流暢優化模組</string>
+    <string name="engine_mode_title">引擎模式</string>
+    <string name="engine_mode_orig">未最佳化（原版）</string>
+    <string name="engine_mode_opt">已最佳化</string>
+    <string name="engine_mode_desc_opt">目前：已最佳化絲滑引擎（ADPF 提頻、5 取樣著色器、-8/0 執行緒優先級、自適應更新率與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
+    <string name="engine_mode_desc_orig">目前：原版 1.8 未最佳化引擎（13 取樣迴圈著色器、無 ADPF、固定 18 ms 前瞻、-4 優先級、全程覆蓋層）。下次開啟應用程式可直接對比。</string>
+    <string name="engine_toast_opt">已切換至「已最佳化」模式 — 開啟應用程式即可體驗</string>
+    <string name="engine_toast_orig">已切換至「未最佳化（原版）」— 開啟應用程式即可對比</string>
 </resources>
 """,
 }
@@ -1736,6 +1828,13 @@ extra_pub = """    <public type="string" name="force_stop_launcher" id="0x7f0400
     <public type="string" name="upd_tap_hint" id="0x7f04003a" />
     <public type="string" name="gh_smooth_title" id="0x7f04003b" />
     <public type="string" name="gh_smooth_sub" id="0x7f04003c" />
+    <public type="string" name="engine_mode_title" id="0x7f04003d" />
+    <public type="string" name="engine_mode_orig" id="0x7f04003e" />
+    <public type="string" name="engine_mode_opt" id="0x7f04003f" />
+    <public type="string" name="engine_mode_desc_opt" id="0x7f040040" />
+    <public type="string" name="engine_mode_desc_orig" id="0x7f040041" />
+    <public type="string" name="engine_toast_opt" id="0x7f040042" />
+    <public type="string" name="engine_toast_orig" id="0x7f040043" />
 </resources>"""
 assert "</resources>" in pub
 public_path.write_text(pub.replace("</resources>", extra_pub, 1), encoding="utf-8")
@@ -1756,8 +1855,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.8.9-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10809").strip()
+app_version = os.environ.get("APP_VERSION", "1.9.0-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10900").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)
