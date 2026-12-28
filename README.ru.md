@@ -30,9 +30,9 @@
 
 | | |
 | :--- | :--- |
-| 🌏 **Авто-хук CN и Global ROM (v1.8.6)** | Один APK поддерживает оба пакета лаунчера (`com.bbk.launcher2` для OriginOS 5/6/7 CN и `com.android.launcher3` для OriginOS 6 Global `16.0.0.830`): быстрый путь `gdt.gdm`/`gdh.gdj` + автопоиск словаря R8 `gda..gdz`, двойной scope LSPosed и перезапуск лаунчера. |
+| 🌏 **Авто-хук CN и Global ROM** | Один APK поддерживает оба пакета лаунчера (`com.bbk.launcher2` для OriginOS 5/6/7 CN и `com.android.launcher3` для OriginOS 6 Global `16.0.0.830`): быстрый путь `gdt.gdm`/`gdh.gdj` + автопоиск словаря R8 `gda..gdz`, двойной scope LSPosed и перезапуск лаунчера. |
 | 🌊 **Плавный эффект Genie** | Искажение окна по кривой Безье при открытии и закрытии с поддержкой прерывания анимации на лету. |
-| 🚀 **Smooth Engine v1.8.2 (без потери качества)** | Адаптивный AGSL-шейдер (в 4–8× меньше нагрузка на GPU на крупном окне при полном 8-tap AA в узкой части), неблокирующая передача `SyncFence`, тёплый пул `HardwareBuffer` 45 с, динамическое упреждение 60/90/120/144 Гц/LTPO и чистка утечек `Bitmap`/`Transaction`. |
+| 🚀 **Smooth Engine v1.8.7 (Анти-лаг Global &amp; Mali/LTPO)** | Облегчённый 2-уровневый AGSL-шейдер (5 выборок без переполнения регистров Mali/Adreno), безопасный `SyncFence` без блокировки очереди SurfaceFlinger + 2-кадровый лимит очереди GPU, -75% захватов `captureLayers` при холодном старте, монотонный LTPO lookahead и пул VRAM 15 с / 3 буфера. |
 | 🎛️ **4 пресета и точные ползунки** | Мягкий / Стандарт / Быстрый / Эффектный, а также индивидуальная настройка скорости, изгиба, растяжения, высоты подскока и углов с живым предпросмотром. |
 | 🔄 **Остановка лаунчера в 1 касание** | Перезапуск `com.bbk.launcher2` прямо из настроек с 2-уровневым резервом (Root `su` → broadcast с проверкой отправителя `setShareIdentityEnabled(true)` в лаунчер) и возвратом на рабочий стол. |
 | 🌐 **4 встроенных языка** | **Вьетнамский · Английский · Китайский (упр. и трад.) · Русский** — переключение прямо в приложении. |
@@ -40,7 +40,7 @@
 
 ## 📥 Установка
 
-1. Скачайте **`OriginGenie-1.8.6-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
+1. Скачайте **`OriginGenie-1.8.7-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
 2. Откройте **LSPosed → Модули → OriginGenie**, включите модуль и выберите **Системный рабочий стол** (CN: `com.bbk.launcher2` · Global: `com.android.launcher3`).
 3. Откройте **OriginGenie**, выберите пресет и нажмите **Остановить лаунчер** внутри приложения.
 
@@ -50,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Результат: dist/OriginGenie-1.8.6-OS5-6-7.apk
+# Результат: dist/OriginGenie-1.8.7-OS5-6-7.apk
 ```
 
 ## 👤 Авторы и благодарности

@@ -31,14 +31,16 @@ public final class VerifyPerfTest {
                 "half4 row2(",
                 "half4 main(float2 p)",
                 "max(span.y - span.x, 1.0)",
-                "if (rate < 1.35)",
-                "if (rate < 2.6)",
-                "for (int i = 0; i < 4; i++)",
-                "return sum * 0.125;"
+                "if (rate < 1.85)",
+                "row2(p.x, p.y - 0.25",
+                "row2(p.x, p.y + 0.25",
+                "* 0.25;"
         };
         for (String token : required) {
             check(s.contains(token), "Missing shader token: " + token);
         }
+        // Must remain lean (no unrolled 4-iteration loop / 13-fetch Mali register-spill bloat)
+        check(!s.contains("for (int i = 0; i < 4; i++)"), "Bloated 4-iter loop must not exist");
         int braces = 0, parens = 0;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -52,20 +54,27 @@ public final class VerifyPerfTest {
     }
 
     private static void testShouldRecapture() {
-        // Explicit recapture flag always wins
-        check(GeniePerf.shouldRecapture(true, false, true, 1, 0.99f), "explicit recapture must run");
-        // Closing never recaptures unless explicitly flagged
-        check(!GeniePerf.shouldRecapture(false, false, false, 0, 0.5f), "closing should not recapture");
-        check(!GeniePerf.shouldRecapture(false, false, true, 10, 0.2f), "closing should not recapture");
-        // Opening before first seen frame: every 3 ticks
-        check(GeniePerf.shouldRecapture(false, true, false, 3, 0.1f), "unseen tick 3");
-        check(!GeniePerf.shouldRecapture(false, true, false, 4, 0.1f), "unseen tick 4");
-        check(GeniePerf.shouldRecapture(false, true, false, 6, 0.9f), "unseen still recaptures at high openness");
-        // Opening after seen: stops when openness > 0.85, otherwise every 10 ticks
+        // Seen + explicit recapture (leash adopted mid-animation) always runs immediately
+        check(GeniePerf.shouldRecapture(true, false, true, 1, 0.99f), "adopted leash must recapture");
+        check(GeniePerf.shouldRecapture(true, true, true, 5, 0.95f), "adopted leash while opening");
+        // Closing never recaptures once seen; if unseen & flagged, throttled after tick 1
+        check(!GeniePerf.shouldRecapture(false, false, false, 0, 0.5f), "closing unflagged");
+        check(!GeniePerf.shouldRecapture(false, false, true, 10, 0.2f), "closing seen");
+        check(GeniePerf.shouldRecapture(true, false, false, 1, 0.9f), "closing unseen tick 1");
+        check(!GeniePerf.shouldRecapture(true, false, false, 2, 0.9f), "closing unseen throttled tick 2");
+        check(GeniePerf.shouldRecapture(true, false, false, 4, 0.9f), "closing unseen retry tick 4");
+        // Opening before first seen frame (!seen): tick 1 immediate, then every 4 ticks EVEN IF recapture==true
+        check(GeniePerf.shouldRecapture(true, true, false, 1, 0.1f), "unseen tick 1 immediate");
+        check(!GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "unseen tick 2 throttled despite recapture=true");
+        check(!GeniePerf.shouldRecapture(true, true, false, 3, 0.1f), "unseen tick 3 throttled despite recapture=true");
+        check(GeniePerf.shouldRecapture(true, true, false, 4, 0.1f), "unseen tick 4 retry");
+        check(GeniePerf.shouldRecapture(false, true, false, 8, 0.9f), "unseen still probes at high openness");
+        // Opening after seen: stops when openness > 0.80, otherwise every 12 ticks
         check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "seen tick 4 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "seen tick 10 recaptured");
-        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.90f), "seen near handoff skipped");
-        check(!GeniePerf.shouldRecapture(false, true, true, 20, 0.86f), "seen > 0.85 skipped");
+        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "seen tick 10 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.4f), "seen tick 12 recaptured");
+        check(!GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "seen near handoff skipped");
+        check(!GeniePerf.shouldRecapture(false, true, true, 24, 0.81f), "seen > 0.80 skipped");
     }
 
     private static void testLookaheadSeconds() {
@@ -78,12 +87,21 @@ public final class VerifyPerfTest {
         approx(GeniePerf.computeLookaheadSeconds(base, base + 22_222_222L), 0.022222222, 1e-6, "90Hz");
         // 60Hz steady next timeline (~33.3ms -> clamped to 0.032)
         approx(GeniePerf.computeLookaheadSeconds(base, base + 33_333_333L), 0.032, 1e-6, "60Hz clamp");
-        // Too tiny (<10ms -> clamped to 0.010)
-        approx(GeniePerf.computeLookaheadSeconds(base, base + 3_000_000L), 0.010, 1e-6, "min clamp");
+        // Too tiny (<12ms -> clamped to 0.012)
+        approx(GeniePerf.computeLookaheadSeconds(base, base + 3_000_000L), 0.012, 1e-6, "min clamp");
         // Invalid / backwards timestamps -> fallback 0.018
         approx(GeniePerf.computeLookaheadSeconds(base, base), 0.018, 1e-6, "zero delta fallback");
         approx(GeniePerf.computeLookaheadSeconds(base, base - 5_000_000L), 0.018, 1e-6, "neg delta fallback");
         approx(GeniePerf.lookaheadSeconds(null), 0.018, 1e-6, "null FrameData fallback");
+
+        // Monotonic slew-rate limiter across LTPO 120Hz <-> 60Hz jumps
+        Object sessA = new Object();
+        Object sessB = new Object();
+        approx(GeniePerf.smoothLookahead(sessA, 0.020), 0.020, 1e-6, "initializes immediately");
+        approx(GeniePerf.smoothLookahead(sessA, 0.032), 0.0205, 1e-6, "upward jump slewed by +0.5ms");
+        approx(GeniePerf.smoothLookahead(sessA, 0.014), 0.020, 1e-6, "downward jump slewed by -0.5ms");
+        // New session resets immediately to its display's refresh rate
+        approx(GeniePerf.smoothLookahead(sessB, 0.032), 0.032, 1e-6, "new session resets cleanly");
     }
 
     private static void testOs5Guards() {

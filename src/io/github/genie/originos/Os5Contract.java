@@ -163,7 +163,8 @@ public final class Os5Contract {
     }
 
     public static boolean isActive(LauncherContract c) {
-        return c != null && (c == fastContract || STATES.containsKey(c));
+        if (c == null || fastContract == null) return false;
+        return c == fastContract || STATES.containsKey(c);
     }
 
     private static State stateOf(LauncherContract c) {
