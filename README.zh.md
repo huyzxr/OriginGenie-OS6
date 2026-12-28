@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **国行 / 国际版双包名自动适配** | 单一 APK 同时兼容国行 `com.bbk.launcher2` 与国际版 `com.android.launcher3`：完整适配 OriginOS 6 国际版 `16.0.0.830`（`gdt.gdm`/`gdh.gdj` 快速路径 + `gda..gdz` 混淆字典自动探测），并同步支持双包名 LSPosed 作用域、`HomeStore` 与一键重启桌面。 |
 | 🌊 **丝滑神奇效果曲线** | 打开与关闭应用时窗口沿三次贝塞尔曲线平滑变形，完整支持动画中途打断与反向回弹。 |
-| 🚀 **v1.8.8 零视觉改动丝滑引擎（ADPF + GPU 预热 + 零 GC）** | 100% 保留原版神奇效果曲线与画质：新增 **Android ADPF（`PerformanceHintManager`）** 仅在 ~300 ms 动画窗口内按 60/90/120/144 Hz 目标周期动态提频（空闲 250 ms 自动关闭零耗电）、**后台一次性 GPU 着色器管线预热**（消除首次打开卡顿）、**CPU 线程优先级隔离**（渲染/提交 `-8`，截屏 `0`）、**零分配预计算查表 `buildOutline()`**、400 ms 配置读取防抖与临时位图即时回收，配合精简双层 AGSL 着色器与无阻塞 `SyncFence` 同步。 |
+| 🚀 **v1.8.9 丝滑引擎（ADPF + 清晰状态栏无缝交接）** | 100% 保留原版曲线与画质：**Android ADPF** 同步 60/90/120/144 Hz 动态提频、后台 GPU 着色器预热、渲染/截屏优先级隔离（`-8`/`0`）、零分配 LUT 轮廓构图与 400 ms 配置防抖，新增**打开动画持续同步刷新与展开拉平后无缝可逆交接至原生窗口**，彻底修复打开应用时状态栏短暂发虚/偏淡的问题。 |
 | 🎛️ **4 套预设与详细微调** | 轻柔 / 标准 / 轻快 / 夸张一键切换，支持分别调节打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度与圆角，并带实时预览。 |
 | 🔄 **一键强行停止桌面** | 内置重启 `com.bbk.launcher2` 按钮，双层回退（Root `su` → 带发送方身份校验 `setShareIdentityEnabled(true)` 的有序广播通知桌面重启）并自动返回主屏幕。 |
 | 🌐 **内置 4 种语言** | **越南语 · 英语 · 简体/繁体中文 · 俄语** — 应用内一键切换，无需更改系统语言。 |
@@ -40,7 +40,7 @@
 
 ## 📥 安装步骤
 
-1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.8-OS5-6-7.apk`** 并安装。
+1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-1.8.9-OS5-6-7.apk`** 并安装。
 2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（国行 `com.bbk.launcher2` / 国际版 `com.android.launcher3`）。
 3. 打开 **OriginGenie**，选好预设后点击应用内的 **强行停止桌面** 即可立即生效。
 
@@ -50,7 +50,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# 输出：dist/OriginGenie-1.8.8-OS5-6-7.apk
+# 输出：dist/OriginGenie-1.8.9-OS5-6-7.apk
 ```
 
 ## 👤 作者与致谢

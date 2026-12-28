@@ -1209,6 +1209,175 @@ gs_outline_new = """    .line 417
 assert gs_src.count(gs_outline_old) == 1, "GenieSession.paint$lambda$0 outline anchor not uniquely found"
 gs_src = gs_src.replace(gs_outline_old, gs_outline_new, 1)
 
+# 1h-7. GenieSession.show() & onVsync(): seamless reversible native handoff once opening warp settles
+#       so OriginOS 6's app StatusBar (child of appLeash) switches to 100% native resolution immediately
+#       instead of sitting behind 0.75x Genie overlay for ~300 ms during sfanim's invisible settle tail.
+gs_show_old = """    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    const/4 v2, 0x0
+
+    if-nez v1, :cond_5
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+
+    if-eqz v1, :cond_0
+
+    goto :goto_0"""
+gs_show_new = """    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    const/4 v2, 0x0
+
+    if-nez v1, :cond_5
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+
+    if-nez v1, :cond_5
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    if-eqz v1, :cond_0
+
+    goto :goto_0"""
+assert gs_src.count(gs_show_old) == 1, "GenieSession.show invisible guard anchor not uniquely found"
+gs_src = gs_src.replace(gs_show_old, gs_show_new, 1)
+
+gs_settle_call_old = """    .line 244
+    :cond_a
+    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z"""
+gs_settle_call_new = """    .line 244
+    :cond_a
+    if-eqz v9, :cond_settle_done
+
+    invoke-direct {v1, v6, v7}, Lio/github/genie/originos/GenieSession;->settleOpening(FF)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_settle_done
+
+    goto :goto_2
+
+    :cond_settle_done
+    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z"""
+assert gs_src.count(gs_settle_call_old) == 1, "GenieSession.onVsync settleOpening call anchor not uniquely found"
+gs_src = gs_src.replace(gs_settle_call_old, gs_settle_call_new, 1)
+
+gs_settle_method = """
+
+.method private final settleOpening(FF)Z
+    .locals 6
+
+    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    const/4 v1, 0x0
+
+    if-nez v0, :cond_0
+
+    return v1
+
+    :cond_0
+    iget v3, p0, Lio/github/genie/originos/GenieSession;->drawn:I
+
+    iget v2, p0, Lio/github/genie/originos/GenieSession;->cover:F
+
+    iget-object v4, p0, Lio/github/genie/originos/GenieSession;->geometry:Lio/github/genie/originos/WindowGeometry;
+
+    iget-object v5, p0, Lio/github/genie/originos/GenieSession;->sheet:Lio/github/genie/originos/Sheet;
+
+    move v0, p1
+
+    move v1, p2
+
+    invoke-static/range {v0 .. v5}, Lio/github/genie/originos/GeniePerf;->isOpeningFlat(FFFILio/github/genie/originos/WindowGeometry;Lio/github/genie/originos/Sheet;)Z
+
+    move-result v0
+
+    const/4 v1, 0x0
+
+    if-nez v0, :cond_1
+
+    return v1
+
+    :cond_1
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    :try_start_0
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    if-nez v2, :cond_3
+
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+
+    if-nez v2, :cond_3
+
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    if-nez v2, :cond_3
+
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->turned:Z
+
+    if-nez v2, :cond_3
+
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->covering:Z
+
+    if-eqz v2, :cond_3
+
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->hosted:Z
+
+    if-eqz v2, :cond_3
+
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->previous:Lio/github/genie/originos/GenieSession;
+
+    if-nez v2, :cond_3
+
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v2}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v2
+
+    if-nez v2, :cond_2
+
+    goto :goto_0
+
+    :cond_2
+    const/4 v2, 0x1
+
+    iput-boolean v2, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    iput-boolean v2, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->covering:Z
+
+    iget-object v3, p0, Lio/github/genie/originos/GenieSession;->holder:Landroid/view/SurfaceControl;
+
+    iget-object v4, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    invoke-static {v3, v4}, Lio/github/genie/originos/GeniePerf;->revealHolder(Landroid/view/SurfaceControl;Landroid/view/SurfaceControl;)V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    monitor-exit v0
+
+    return v2
+
+    :cond_3
+    :goto_0
+    monitor-exit v0
+
+    return v1
+
+    :catchall_0
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
+.end method
+"""
+gs_src = gs_src + gs_settle_method
+
 gs_path.write_text(gs_src, encoding="utf-8")
 
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
@@ -1587,8 +1756,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.8.8-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10808").strip()
+app_version = os.environ.get("APP_VERSION", "1.8.9-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10809").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

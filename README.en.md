@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **China &amp; Global ROM Auto-Hook** | Single APK supports both launcher packages (`com.bbk.launcher2` for China OriginOS 5/6/7 and `com.android.launcher3` for Global OriginOS 6 `16.0.0.830`): auto-matches `gdt.gdm`/`gdh.gdj` fast path + custom `gda..gdz` R8 dictionary discovery, dual LSPosed scope, `HomeStore`, and Force Stop Launcher. |
 | 🌊 **Fluid Genie Animation** | Cubic-Bézier window warp during app open &amp; close with mid-flight reversal support. |
-| 🚀 **Smooth Engine v1.8.8 (Zero-Visual-Change System Boost)** | 100% identical Genie curves &amp; visuals, powered by **Android ADPF (`PerformanceHintManager`)** synced to 60/90/120/144 Hz only during the ~300 ms transition window (auto-closes after 250 ms idle), **one-shot background GPU AGSL shader pre-warm** (zero first-open stutter), **CPU priority separation** (`-8` render/presenter vs `0` capture), **zero-allocation precomputed-LUT `buildOutline()`**, 400 ms prefs debounce + clean `FlyingIcon` copy, lean 2-tier AGSL shader &amp; stall-free `SyncFence` handoff. |
+| 🚀 **Smooth Engine v1.8.9 (ADPF Boost &amp; Crisp StatusBar Handoff)** | 100% original Genie curves &amp; visuals: **Android ADPF** synced to 60/90/120/144 Hz, background GPU shader pre-warm, `-8`/`0` CPU thread priority separation, zero-GC LUT `buildOutline()`, 400 ms prefs debounce, plus **continuous opening recapture (no `openness > 0.80` freeze) and seamless reversible native handoff** the moment the opening warp flattens — eliminating dim/blurry status bars while keeping mid-tail swipe-home reversal intact. |
 | 🎛️ **4 Presets &amp; Fine Sliders** | Subtle / Standard / Snappy / Dramatic presets plus per-direction Speed, Bend, Stretch, Lift, and Corner tuning with live preview. |
 | 🔄 **1-Tap Force Stop Launcher** | Built-in `com.bbk.launcher2` restart card with 2-tier fallback (Root `su` → identity-verified ordered broadcast `setShareIdentityEnabled(true)` to hooked launcher) and automatic return to Home. |
 | 🌐 **4 Built-In Languages** | **Vietnamese · English · Chinese (Simplified &amp; Traditional) · Russian** — instant in-app switcher without changing system locale. |
@@ -49,7 +49,7 @@ China ROMs ship `com.bbk.launcher2` while **Global OriginOS 6** ships **`com.and
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-1.8.8-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+1. Download **`OriginGenie-1.8.9-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
 2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Home Screen** (China ROM: `com.bbk.launcher2` · Global ROM: `com.android.launcher3` — both are pre-listed in recommended scope).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
@@ -61,7 +61,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-1.8.8-OS5-6-7.apk
+# Output: dist/OriginGenie-1.8.9-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits

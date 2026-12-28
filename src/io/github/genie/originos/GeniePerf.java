@@ -632,12 +632,72 @@ public final class GeniePerf {
     }
 
     /**
+     * Checks whether an opening Genie animation has completely flattened to the full-screen target
+     * rectangle and SurfaceFlinger's underlying proxy is settled, so GenieSession can seamlessly
+     * hand off to the 100% native-resolution live app window & real StatusBar (still 100%
+     * reversible if the user swipes home during the animation tail).
+     */
+    public static boolean isOpeningFlat(
+            float progress, float openness, float cover, int drawn,
+            WindowGeometry geometry, Sheet sheet) {
+        if (geometry == null || sheet == null) return false;
+        return isOpeningFlat(
+                progress, openness, cover, drawn,
+                geometry.getWidth(), geometry.getHeight(),
+                sheet.getTop(), sheet.getBottom(), sheet.getSqueeze(),
+                sheet.getLeft(), sheet.getRight());
+    }
+
+    static boolean isOpeningFlat(
+            float progress, float openness, float cover, int drawn,
+            int width, int height, float top, float bottom, float squeeze,
+            float[] left, float[] right) {
+        if (drawn < 4 || progress < 0.994f || openness < 0.992f || cover > 0.01f) {
+            return false;
+        }
+        if (width <= 0 || height <= 0 || left == null || right == null
+                || left.length < 4 || right.length < 4) {
+            return false;
+        }
+        if (Math.abs(squeeze) > 0.008f) return false;
+        if (Math.abs(top) > 2.0f || Math.abs(bottom - (float) height) > 2.0f) return false;
+        if (Math.abs(evalCubic(left, 0.0f)) > 2.0f
+                || Math.abs(evalCubic(left, 0.5f)) > 2.0f
+                || Math.abs(evalCubic(left, 1.0f)) > 2.0f) {
+            return false;
+        }
+        float w = (float) width;
+        if (Math.abs(evalCubic(right, 0.0f) - w) > 2.0f
+                || Math.abs(evalCubic(right, 0.5f) - w) > 2.0f
+                || Math.abs(evalCubic(right, 1.0f) - w) > 2.0f) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Atomically swaps from Genie's warped overlay back to the real native-resolution holder
+     * surface (live app + real crisp StatusBar) once opening has flattened.
+     */
+    public static void revealHolder(SurfaceControl holder, SurfaceControl overlay) {
+        if (holder == null || overlay == null) return;
+        try {
+            SurfaceControl.Transaction tx = new SurfaceControl.Transaction();
+            if (holder.isValid()) tx.setAlpha(holder, 1.0f);
+            if (overlay.isValid()) tx.setAlpha(overlay, 0.0f);
+            applyAndClose(tx);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
      * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
      * - When content is already visible (seen == true):
      *   - Always recaptures immediately if recapture == true (leash adopted mid-animation).
      *   - Never recaptures while closing an app.
-     *   - Stops near handoff (openness > 0.80) and refreshes every 12 ticks (~100ms at 120Hz)
-     *     otherwise to catch splash -> UI transitions without saturating SurfaceFlinger.
+     *   - While opening, keeps refreshing smoothly every 6 ticks (~50 ms @ 120 Hz) without freezing
+     *     at openness > 0.80 so OriginOS 6's app StatusBar fade-in (0->1 over ~350 ms) and
+     *     splash->UI transitions stay live until seamless native handoff.
      * - Before the first opaque frame (!seen):
      *   - Captures immediately on tick <= 1 for warm apps, then throttles retries to every 4 ticks
      *     even when captured(null) set recapture=true, cutting cold-start captureLayers + 8 MB
@@ -648,8 +708,7 @@ public final class GeniePerf {
         if (seen) {
             if (recapture) return true;
             if (!opening) return false;
-            if (openness > 0.80f) return false;
-            return ticks > 0 && (ticks % 12) == 0;
+            return ticks > 0 && (ticks % 6) == 0;
         }
         if (!opening) {
             return recapture && (ticks <= 1 || (ticks % 4) == 0);

@@ -9,6 +9,7 @@ public final class VerifyPerfTest {
     public static void main(String[] args) {
         testShaderStructure();
         testShouldRecapture();
+        testOpeningHandoffFlatCheck();
         testLookaheadSeconds();
         testAdpfAndPrefsDebounce();
         testZeroAllocOutlineBitExact();
@@ -71,12 +72,37 @@ public final class VerifyPerfTest {
         check(!GeniePerf.shouldRecapture(true, true, false, 3, 0.1f), "unseen tick 3 throttled despite recapture=true");
         check(GeniePerf.shouldRecapture(true, true, false, 4, 0.1f), "unseen tick 4 retry");
         check(GeniePerf.shouldRecapture(false, true, false, 8, 0.9f), "unseen still probes at high openness");
-        // Opening after seen: stops when openness > 0.80, otherwise every 12 ticks
+        // Opening after seen: refreshes smoothly every 6 ticks (even at openness > 0.80) so
+        // OriginOS 6's appStatusBar fade (0->1 over ~350 ms) never freezes dimly inside Genie overlay
         check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "seen tick 4 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "seen tick 6 recaptured");
         check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "seen tick 10 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.4f), "seen tick 12 recaptured");
-        check(!GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "seen near handoff skipped");
-        check(!GeniePerf.shouldRecapture(false, true, true, 24, 0.81f), "seen > 0.80 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "seen tick 12 still recaptures above 0.80");
+        check(GeniePerf.shouldRecapture(false, true, true, 18, 0.96f), "seen tick 18 still updates statusbar fade");
+    }
+
+    private static void testOpeningHandoffFlatCheck() {
+        float[] flatLeft = {0.0f, 0.0f, 0.0f, 0.0f};
+        float[] flatRight = {1260.0f, 0.0f, 0.0f, 0.0f};
+        float[] bentLeft = {0.0f, 18.0f, -36.0f, 18.0f};
+        // Fully flat settled opening window -> hand off seamlessly to native window + real StatusBar
+        check(GeniePerf.isOpeningFlat(0.996f, 0.996f, 0.0f, 12, 1260, 2800, 0.4f, 2799.6f, 0.002f, flatLeft, flatRight),
+                "flat settled opening should hand off");
+        // Reject if SF progress isn't settled yet (prevents proxy jump)
+        check(!GeniePerf.isOpeningFlat(0.980f, 0.996f, 0.0f, 12, 1260, 2800, 0.0f, 2800.0f, 0.0f, flatLeft, flatRight),
+                "early SF progress must not hand off");
+        // Reject if Genie curve still has bend on mid-edge (q=0.5)
+        check(!GeniePerf.isOpeningFlat(0.998f, 0.998f, 0.0f, 12, 1260, 2800, 0.0f, 2800.0f, 0.0f, bentLeft, flatRight),
+                "curved left edge must not hand off");
+        // Reject if squeeze still visible
+        check(!GeniePerf.isOpeningFlat(0.998f, 0.998f, 0.0f, 12, 1260, 2800, 0.0f, 2800.0f, 0.02f, flatLeft, flatRight),
+                "non-zero squeeze must not hand off");
+        // Reject if FlyingIcon still visible
+        check(!GeniePerf.isOpeningFlat(0.998f, 0.998f, 0.05f, 12, 1260, 2800, 0.0f, 2800.0f, 0.0f, flatLeft, flatRight),
+                "visible icon cover must not hand off");
+        // Reject if too few Genie frames drawn
+        check(!GeniePerf.isOpeningFlat(0.998f, 0.998f, 0.0f, 2, 1260, 2800, 0.0f, 2800.0f, 0.0f, flatLeft, flatRight),
+                "drawn < 4 must not hand off");
     }
 
     private static void testLookaheadSeconds() {
