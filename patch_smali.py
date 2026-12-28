@@ -242,7 +242,33 @@ hook_patch = """    .line 18
     if-nez v1, :cond_0
 
     goto :goto_1"""
-hook_path.write_text(h_src.replace(hook_anchor, hook_patch, 1), encoding="utf-8")
+h_src = h_src.replace(hook_anchor, hook_patch, 1)
+
+# 1d4b. Debounce XSharedPreferences.hasFileChanged() stat() syscalls on launcher main thread (400 ms)
+prefs_anchor = """    .line 33
+    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->hasFileChanged()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_0
+
+    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V"""
+assert h_src.count(prefs_anchor) == 1, "HookEntry prefs hasFileChanged anchor not uniquely found"
+prefs_patch = """    .line 33
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->shouldCheckPrefs()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_0
+
+    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->hasFileChanged()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_0
+
+    invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V"""
+hook_path.write_text(h_src.replace(prefs_anchor, prefs_patch, 1), encoding="utf-8")
 
 hs_path = apk_dir / "smali/io/github/genie/originos/HomeStore.smali"
 hs_src = hs_path.read_text(encoding="utf-8")
@@ -442,6 +468,8 @@ hp_patch = """    .line 73
     invoke-virtual {p1, v0, p0, v1}, Landroid/content/Context;->registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;I)Landroid/content/Intent;
 
     invoke-static {p1}, Lio/github/genie/originos/ForceStopLauncher;->registerReceiver(Landroid/content/Context;)V
+
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->init(Landroid/content/Context;)V
 
     return-void"""
 hp_path.write_text(hp_src.replace(hp_anchor, hp_patch, 1), encoding="utf-8")
@@ -685,6 +713,8 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     if-eqz v2, :cond_0
 
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->reportGpuFrameDone()V
+
     iget-boolean v2, p0, Lio/github/genie/originos/FramePool;->closed:Z
 
     if-nez v2, :cond_0
@@ -762,7 +792,57 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 .end method"""
 fp_src, fp_n = fp_draw_old.subn(fp_draw_new, fp_src)
 assert fp_n == 1, f"Expected 1 FramePool.draw$lambda$1 replacement, got {fp_n}"
+
+fp_submit_anchor = "    invoke-virtual {v7, p1}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V"
+assert fp_src.count(fp_submit_anchor) == 1, "FramePool.draw setDrawing anchor not uniquely found"
+fp_src = fp_src.replace(
+    fp_submit_anchor,
+    fp_submit_anchor + "\n\n    invoke-static {}, Lio/github/genie/originos/GeniePerf;->markFrameSubmit()V",
+    1,
+)
 fp_path.write_text(fp_src, encoding="utf-8")
+
+# 1h-2b. FlyingIcon.smali: deterministically recycle temporary HARDWARE->ARGB_8888 bitmap copy
+fi_path = apk_dir / "smali/io/github/genie/originos/FlyingIcon.smali"
+fi_src = fi_path.read_text(encoding="utf-8")
+fi_copy_old = """    invoke-virtual {p1}, Landroid/graphics/Bitmap;->getConfig()Landroid/graphics/Bitmap$Config;
+
+    move-result-object v0
+
+    sget-object v1, Landroid/graphics/Bitmap$Config;->HARDWARE:Landroid/graphics/Bitmap$Config;
+
+    if-ne v0, v1, :cond_1
+
+    sget-object v0, Landroid/graphics/Bitmap$Config;->ARGB_8888:Landroid/graphics/Bitmap$Config;
+
+    invoke-virtual {p1, v0, v2}, Landroid/graphics/Bitmap;->copy(Landroid/graphics/Bitmap$Config;Z)Landroid/graphics/Bitmap;
+
+    move-result-object p1
+
+    .line 30
+    :cond_1
+    new-instance v0, Landroid/graphics/Canvas;
+
+    invoke-direct {v0, p2}, Landroid/graphics/Canvas;-><init>(Landroid/graphics/Bitmap;)V
+
+    new-instance v1, Landroid/graphics/Rect;
+
+    invoke-virtual {p2}, Landroid/graphics/Bitmap;->getWidth()I
+
+    move-result v3
+
+    invoke-virtual {p2}, Landroid/graphics/Bitmap;->getHeight()I
+
+    move-result v4
+
+    invoke-direct {v1, v2, v2, v3, v4}, Landroid/graphics/Rect;-><init>(IIII)V
+
+    const/4 v3, 0x0
+
+    invoke-virtual {v0, p1, p3, v1, v3}, Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V"""
+fi_copy_new = """    invoke-static {p2, p1, p3}, Lio/github/genie/originos/GeniePerf;->drawBitmapClean(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Rect;)V"""
+assert fi_src.count(fi_copy_old) == 1, "FlyingIcon HARDWARE copy anchor not uniquely found"
+fi_path.write_text(fi_src.replace(fi_copy_old, fi_copy_new, 1), encoding="utf-8")
 
 # 1h-3. LayerCapture.smali: zero-leak hasContent() + immediate recycle of rejected captures
 lc2_path = apk_dir / "smali/io/github/genie/originos/LayerCapture.smali"
@@ -933,6 +1013,202 @@ gs_src, tx_n = re.subn(
     gs_src,
 )
 assert tx_n == 10, f"Expected 10 Transaction.apply() sites in GenieSession.smali, got {tx_n}"
+
+# 1h-5. GenieSession.smali: thread priority separation (-8 render/present, 0 capture) + ADPF session lifecycle
+gs_render_old = """.method private static final render_delegate$lambda$0()Landroid/os/Handler;
+    .locals 3
+
+    .line 640
+    new-instance v0, Landroid/os/HandlerThread;
+
+    const-string v1, "genie"
+
+    const/4 v2, -0x4
+
+    invoke-direct {v0, v1, v2}, Landroid/os/HandlerThread;-><init>(Ljava/lang/String;I)V
+
+    invoke-virtual {v0}, Landroid/os/HandlerThread;->start()V
+
+    invoke-virtual {v0}, Landroid/os/HandlerThread;->getLooper()Landroid/os/Looper;
+
+    move-result-object v0
+
+    new-instance v1, Landroid/os/Handler;
+
+    invoke-direct {v1, v0}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+    return-object v1
+.end method"""
+gs_render_new = """.method private static final render_delegate$lambda$0()Landroid/os/Handler;
+    .locals 2
+
+    const-string v0, "genie"
+
+    const/4 v1, 0x1
+
+    invoke-static {v0, v1}, Lio/github/genie/originos/GeniePerf;->startWorker(Ljava/lang/String;Z)Landroid/os/Handler;
+
+    move-result-object v0
+
+    return-object v0
+.end method"""
+assert gs_src.count(gs_render_old) == 1, "GenieSession.render_delegate anchor not uniquely found"
+gs_src = gs_src.replace(gs_render_old, gs_render_new, 1)
+
+gs_pres_old = """.method private static final presenter_delegate$lambda$0()Landroid/os/Handler;
+    .locals 3
+
+    .line 644
+    new-instance v0, Landroid/os/HandlerThread;
+
+    const-string v1, "genie-present"
+
+    const/4 v2, -0x4
+
+    invoke-direct {v0, v1, v2}, Landroid/os/HandlerThread;-><init>(Ljava/lang/String;I)V
+
+    invoke-virtual {v0}, Landroid/os/HandlerThread;->start()V
+
+    invoke-virtual {v0}, Landroid/os/HandlerThread;->getLooper()Landroid/os/Looper;
+
+    move-result-object v0
+
+    new-instance v1, Landroid/os/Handler;
+
+    invoke-direct {v1, v0}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+    return-object v1
+.end method"""
+gs_pres_new = """.method private static final presenter_delegate$lambda$0()Landroid/os/Handler;
+    .locals 2
+
+    const-string v0, "genie-present"
+
+    const/4 v1, 0x0
+
+    invoke-static {v0, v1}, Lio/github/genie/originos/GeniePerf;->startWorker(Ljava/lang/String;Z)Landroid/os/Handler;
+
+    move-result-object v0
+
+    return-object v0
+.end method"""
+assert gs_src.count(gs_pres_old) == 1, "GenieSession.presenter_delegate anchor not uniquely found"
+gs_src = gs_src.replace(gs_pres_old, gs_pres_new, 1)
+
+gs_cap_old = """.method private static final captures_delegate$lambda$0()Landroid/os/Handler;
+    .locals 3
+
+    .line 643
+    new-instance v0, Landroid/os/HandlerThread;
+
+    const-string v1, "genie-capture"
+
+    const/4 v2, -0x4
+
+    invoke-direct {v0, v1, v2}, Landroid/os/HandlerThread;-><init>(Ljava/lang/String;I)V
+
+    invoke-virtual {v0}, Landroid/os/HandlerThread;->start()V
+
+    invoke-virtual {v0}, Landroid/os/HandlerThread;->getLooper()Landroid/os/Looper;
+
+    move-result-object v0
+
+    new-instance v1, Landroid/os/Handler;
+
+    invoke-direct {v1, v0}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+    return-object v1
+.end method"""
+gs_cap_new = """.method private static final captures_delegate$lambda$0()Landroid/os/Handler;
+    .locals 1
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->startCaptureWorker()Landroid/os/Handler;
+
+    move-result-object v0
+
+    return-object v0
+.end method"""
+assert gs_src.count(gs_cap_old) == 1, "GenieSession.captures_delegate anchor not uniquely found"
+gs_src = gs_src.replace(gs_cap_old, gs_cap_new, 1)
+
+gs_begin_old = """.method private static final begin$lambda$0(Lio/github/genie/originos/GenieSession;)V
+    .locals 2
+
+    .line 164
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
+gs_begin_new = """.method private static final begin$lambda$0(Lio/github/genie/originos/GenieSession;)V
+    .locals 2
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onAnimationBegin(Ljava/lang/Object;)V
+
+    .line 164
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
+assert gs_src.count(gs_begin_old) == 1, "GenieSession.begin$lambda$0 anchor not uniquely found"
+gs_src = gs_src.replace(gs_begin_old, gs_begin_new, 1)
+
+gs_fin_old = """.method private static final finish$lambda$0(Lio/github/genie/originos/GenieSession;)V
+    .locals 10
+
+    .line 528
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;"""
+gs_fin_new = """.method private static final finish$lambda$0(Lio/github/genie/originos/GenieSession;)V
+    .locals 10
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onAnimationEnd(Ljava/lang/Object;)V
+
+    .line 528
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;"""
+assert gs_src.count(gs_fin_old) == 1, "GenieSession.finish$lambda$0 anchor not uniquely found"
+gs_src = gs_src.replace(gs_fin_old, gs_fin_new, 1)
+
+# 1h-6. GenieSession.paint$lambda$0: zero-GC precomputed-LUT outline builder (bit-exact Path)
+gs_outline_old = """    .line 417
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
+
+    invoke-virtual {v0}, Landroid/graphics/Path;->rewind()V
+
+    .line 418
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->sheet:Lio/github/genie/originos/Sheet;
+
+    new-instance v1, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda17;
+
+    invoke-direct {v1, p0}, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda17;-><init>(Lio/github/genie/originos/GenieSession;)V
+
+    invoke-virtual {v0, v1}, Lio/github/genie/originos/Sheet;->outline(Lkotlin/jvm/functions/Function2;)V
+
+    .line 419
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
+
+    invoke-virtual {v0}, Landroid/graphics/Path;->close()V"""
+gs_outline_new = """    .line 417
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
+
+    iget-object v6, p0, Lio/github/genie/originos/GenieSession;->sheet:Lio/github/genie/originos/Sheet;
+
+    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getTop()F
+
+    move-result v1
+
+    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getBottom()F
+
+    move-result v2
+
+    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getRadius()F
+
+    move-result v3
+
+    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getLeft()[F
+
+    move-result-object v4
+
+    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getRight()[F
+
+    move-result-object v5
+
+    invoke-static/range {v0 .. v5}, Lio/github/genie/originos/GeniePerf;->buildOutline(Landroid/graphics/Path;FFF[F[F)V"""
+assert gs_src.count(gs_outline_old) == 1, "GenieSession.paint$lambda$0 outline anchor not uniquely found"
+gs_src = gs_src.replace(gs_outline_old, gs_outline_new, 1)
+
 gs_path.write_text(gs_src, encoding="utf-8")
 
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
@@ -1311,8 +1587,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.8.7-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10807").strip()
+app_version = os.environ.get("APP_VERSION", "1.8.8-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "10808").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

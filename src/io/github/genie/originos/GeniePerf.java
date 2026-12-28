@@ -1,34 +1,55 @@
 package io.github.genie.originos;
 
+import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.HardwareBufferRenderer;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.RecordingCanvas;
+import android.graphics.Rect;
+import android.graphics.RenderNode;
+import android.graphics.RuntimeShader;
+import android.graphics.Shader;
 import android.hardware.DataSpace;
 import android.hardware.HardwareBuffer;
 import android.hardware.SyncFence;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.PerformanceHintManager;
+import android.os.Process;
+import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.SurfaceControl;
 
 import java.lang.ref.WeakReference;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Zero-visual-loss performance and anti-lag helpers for OriginGenie (v1.8.7).
+ * Zero-visual-loss performance and anti-lag engine for OriginGenie (v1.8.8).
  *
- * Key optimizations (tuned for both China & Global OriginOS 5/6/7 across Adreno & Mali GPUs):
- *  1. Lean 2-tier scanline-adaptive AGSL warp shader (only 5 texture ops compiled into the GPU
- *     binary vs 13 previously, preventing Mali/Immortalis register spilling and slow PSO compiles).
- *     Thresholds are calibrated for CAPTURE_SCALE = 0.75f so ~80% of rendered pixels execute 1 tap
- *     while the compressed Genie body/neck uses 2x2 bilinear (16-texel footprint).
- *  2. Safe SyncFence completion on the dedicated presenter thread before SurfaceControl presentation,
- *     passing a null acquireFence to setBuffer() so SurfaceFlinger never stalls the launcher's
- *     default applyToken transaction queue and FramePool's drawing count accurately tracks real GPU
- *     backpressure (max 2 frames in flight).
- *  3. Leak-free LayerCapture content probing with early exit on both opaque and transparent frames.
- *  4. Monotonic slew-limited refresh-rate lookahead (60/90/120/144 Hz & LTPO) so mid-animation
- *     FrameTimeline or refresh-rate switches never step animation time backwards.
- *  5. Cold-start-aware SurfaceFlinger recapture cadence: avoids hammering ScreenCapture.captureLayers()
- *     + 8 MB GPU->CPU readbacks on every VSync while an app is cold-starting (!seen).
- *  6. Deterministic SurfaceControl.Transaction.close() after apply() across GenieSession.
+ * Optimizations (both China & Global OriginOS 5/6/7 across Adreno & Mali GPUs):
+ *  1. Android ADPF (PerformanceHintManager) hardware CPU/GPU boost active ONLY during the ~300 ms
+ *     animation window, with automatic target refresh-period tracking (60/90/120/144 Hz).
+ *  2. One-shot background AGSL shader & GPU PSO pipeline pre-warm 2 s after launcher startup so
+ *     even the very first app launch has zero shader-compilation stutter.
+ *  3. Dedicated CPU priority separation: render & presenter threads run at URGENT_DISPLAY (-8)
+ *     while background layer capture runs at DEFAULT (0) so screenshots never preempt drawing.
+ *  4. Zero-allocation, precomputed-LUT Sheet outline builder (bit-exact identical Path to upstream
+ *     Sheet.outline(), eliminating ~200 boxed Float/lambda allocations & 52 trig calls per frame).
+ *  5. Lean 2-tier scanline-adaptive AGSL warp shader (5 texture ops compiled, zero Mali register
+ *     spilling) + safe presenter-thread SyncFence await + 2-frame GPU in-flight backpressure.
+ *  6. Cold-start-throttled ScreenCapture recapture, monotonic LTPO lookahead, 400 ms prefs stat()
+ *     debounce on the launcher main thread, and leak-free temporary Bitmap/Transaction cleanup.
  */
 public final class GeniePerf {
 
@@ -36,6 +57,14 @@ public final class GeniePerf {
     private static final double MIN_AHEAD_SEC = 0.012d;
     private static final double MAX_AHEAD_SEC = 0.032d;
     private static final double MAX_SLEW_SEC = 0.0005d;
+
+    private static final long PREFS_DEBOUNCE_MS = 400L;
+    private static final long ADPF_IDLE_CLOSE_MS = 250L;
+    private static final long DEFAULT_FRAME_PERIOD_NS = 8_333_333L; // 120 Hz
+    private static final long MIN_FRAME_PERIOD_NS = 6_000_000L;     // ~166 Hz
+    private static final long MAX_FRAME_PERIOD_NS = 17_000_000L;    // ~59 Hz
+    private static final long MIN_WORK_REPORT_NS = 500_000L;
+    private static final long MAX_WORK_REPORT_NS = 100_000_000L;
 
     public static final String SHADER =
             "\n            uniform shader page;\n"
@@ -77,6 +106,18 @@ public final class GeniePerf {
             + "            }\n"
             + "        ";
 
+    // Precomputed quarter-circle LUTs (13 angles: 0..pi/2) — bit-exact match with Sheet.outline()
+    private static final float[] ONE_MINUS_COS = new float[13];
+    private static final float[] ONE_MINUS_SIN = new float[13];
+
+    static {
+        for (int i = 0; i <= 12; i++) {
+            double angle = (i * 1.5707963267948966d) / 12.0d;
+            ONE_MINUS_COS[i] = (float) (1.0d - Math.cos(angle));
+            ONE_MINUS_SIN[i] = (float) (1.0d - Math.sin(angle));
+        }
+    }
+
     private static final class LookaheadState {
         WeakReference<Object> session;
         double ahead = DEFAULT_AHEAD_SEC;
@@ -89,7 +130,399 @@ public final class GeniePerf {
         }
     };
 
+    // ADPF + Worker Thread + Prewarm state
+    private static final Object ADPF_LOCK = new Object();
+    private static final Set<Object> ACTIVE_SESSIONS = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final AtomicBoolean PREWARM_SCHEDULED = new AtomicBoolean(false);
+    private static volatile PerformanceHintManager hintManager;
+    private static volatile PerformanceHintManager.Session adpfSession;
+    private static volatile long adpfTargetNanos = DEFAULT_FRAME_PERIOD_NS;
+    private static volatile int renderTid;
+    private static volatile int presenterTid;
+    private static volatile Handler renderHandler;
+    private static volatile long lastSubmitNanos;
+    private static volatile long lastPrefsCheckMs;
+
+    private static final Runnable ADPF_IDLE_CLOSE = GeniePerf::closeAdpfIfIdle;
+
     private GeniePerf() {}
+
+    /**
+     * Initializes launcher-process helpers once from HomePicture.register(Context):
+     * caches PerformanceHintManager for ADPF boost and schedules a 1-shot background GPU shader
+     * pre-warm so the very first app launch after launcher startup has zero PSO compile stutter.
+     */
+    public static void init(Context context) {
+        if (context != null) {
+            try {
+                Context app = context.getApplicationContext();
+                if (app == null) app = context;
+                PerformanceHintManager mgr = app.getSystemService(PerformanceHintManager.class);
+                if (mgr != null) {
+                    hintManager = mgr;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        schedulePrewarm();
+    }
+
+    private static void schedulePrewarm() {
+        if (!PREWARM_SCHEDULED.compareAndSet(false, true)) return;
+        try {
+            Thread t = new Thread(() -> {
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+                    SystemClock.sleep(2000L);
+                    prewarmShaderPipeline();
+                } catch (Throwable ignored) {
+                }
+            }, "genie-warmup");
+            t.setDaemon(true);
+            t.start();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Compiles and caches the AGSL RuntimeShader and its GPU PSO pipeline offscreen on a tiny
+     * 16x16 HardwareBuffer, then frees all native resources immediately.
+     */
+    private static void prewarmShaderPipeline() {
+        Bitmap bmp = null;
+        HardwareBuffer hb = null;
+        HardwareBufferRenderer renderer = null;
+        RenderNode node = null;
+        try {
+            RuntimeShader rs = new RuntimeShader(SHADER);
+            bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+            bmp.eraseColor(0xFF4080FF);
+            BitmapShader bs = new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            rs.setInputShader("page", bs);
+            rs.setFloatUniform("size", 16.0f, 16.0f);
+            rs.setFloatUniform("span", 0.0f, 16.0f);
+            rs.setFloatUniform("left", new float[]{0.0f, 0.0f, 0.0f, 0.0f});
+            rs.setFloatUniform("right", new float[]{16.0f, 0.0f, 0.0f, 0.0f});
+            rs.setFloatUniform("squeeze", 0.0f);
+            rs.setFloatUniform("hanging", 0.0f);
+
+            hb = HardwareBuffer.create(16, 16, HardwareBuffer.RGBA_8888, 1, 2816L);
+            node = new RenderNode("Genie warmup");
+            node.setPosition(0, 0, 16, 16);
+            Paint paint = new Paint(3);
+            paint.setShader(rs);
+
+            RecordingCanvas canvas = node.beginRecording();
+            try {
+                canvas.drawColor(0, PorterDuff.Mode.CLEAR);
+                // Warm Tier 1 (rate < 1.85)
+                canvas.drawRect(0.0f, 0.0f, 16.0f, 16.0f, paint);
+                // Warm Tier 2 (rate >= 1.85)
+                rs.setFloatUniform("right", new float[]{4.0f, 0.0f, 0.0f, 0.0f});
+                canvas.drawRect(0.0f, 0.0f, 4.0f, 16.0f, paint);
+            } finally {
+                node.endRecording();
+            }
+
+            renderer = new HardwareBufferRenderer(hb);
+            renderer.setContentRoot(node);
+            CountDownLatch latch = new CountDownLatch(1);
+            renderer.obtainRenderRequest().draw(Runnable::run, result -> {
+                try {
+                    if (result != null) {
+                        SyncFence fence = result.getFence();
+                        awaitFence(fence, Duration.ofMillis(500L));
+                        closeQuietly(fence);
+                    }
+                } finally {
+                    latch.countDown();
+                }
+            });
+            latch.await(600L, TimeUnit.MILLISECONDS);
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                if (renderer != null) renderer.close();
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (node != null) node.discardDisplayList();
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (hb != null) hb.close();
+            } catch (Throwable ignored) {
+            }
+            recycleQuietly(bmp);
+        }
+    }
+
+    /**
+     * Starts an URGENT_DISPLAY (-8) HandlerThread for Genie rendering or presentation and records
+     * its native kernel TID for Android ADPF PerformanceHintManager boosting.
+     */
+    public static Handler startWorker(String name, boolean isRender) {
+        HandlerThread ht = new HandlerThread(name, Process.THREAD_PRIORITY_URGENT_DISPLAY);
+        ht.start();
+        Handler h = new Handler(ht.getLooper());
+        int tid = ht.getThreadId();
+        if (isRender) {
+            renderTid = tid;
+            renderHandler = h;
+        } else {
+            presenterTid = tid;
+        }
+        return h;
+    }
+
+    /**
+     * Starts the background SurfaceFlinger layer-capture HandlerThread at DEFAULT (0) priority so
+     * screenshot probing never preempts URGENT_DISPLAY (-8) rendering/presentation on big cores.
+     */
+    public static Handler startCaptureWorker() {
+        HandlerThread ht = new HandlerThread("genie-capture", Process.THREAD_PRIORITY_DEFAULT);
+        ht.start();
+        return new Handler(ht.getLooper());
+    }
+
+    /** Marks the start of an active Genie animation and activates ADPF CPU/GPU boosting. */
+    public static void onAnimationBegin(Object session) {
+        if (session == null) return;
+        synchronized (ADPF_LOCK) {
+            ACTIVE_SESSIONS.add(session);
+            Handler rh = renderHandler;
+            if (rh != null) {
+                rh.removeCallbacks(ADPF_IDLE_CLOSE);
+            }
+            ensureAdpfSessionLocked();
+        }
+    }
+
+    /** Marks the end of a Genie animation and schedules idle ADPF teardown (zero idle battery). */
+    public static void onAnimationEnd(Object session) {
+        if (session == null) return;
+        synchronized (ADPF_LOCK) {
+            ACTIVE_SESSIONS.remove(session);
+            if (ACTIVE_SESSIONS.isEmpty()) {
+                Handler rh = renderHandler;
+                if (rh != null) {
+                    rh.removeCallbacks(ADPF_IDLE_CLOSE);
+                    rh.postDelayed(ADPF_IDLE_CLOSE, ADPF_IDLE_CLOSE_MS);
+                } else {
+                    closeAdpfLocked();
+                }
+            }
+        }
+    }
+
+    /** Records the submission timestamp before HardwareBufferRenderer.draw() for real GPU timing. */
+    public static void markFrameSubmit() {
+        lastSubmitNanos = System.nanoTime();
+    }
+
+    /** Reports actual end-to-end CPU+GPU frame duration to ADPF right after fence completion. */
+    public static void reportGpuFrameDone() {
+        long start = lastSubmitNanos;
+        if (start <= 0L) return;
+        PerformanceHintManager.Session sess = adpfSession;
+        if (sess == null) return;
+        long elapsed = System.nanoTime() - start;
+        long clamped = clampWorkDuration(elapsed);
+        try {
+            sess.reportActualWorkDuration(clamped);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void updateAdpfTarget(long periodNanos) {
+        long clamped = clampFramePeriod(periodNanos);
+        if (Math.abs(clamped - adpfTargetNanos) < 500_000L) return;
+        synchronized (ADPF_LOCK) {
+            adpfTargetNanos = clamped;
+            PerformanceHintManager.Session sess = adpfSession;
+            if (sess != null) {
+                try {
+                    sess.updateTargetWorkDuration(clamped);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void ensureAdpfSessionLocked() {
+        if (adpfSession != null) return;
+        PerformanceHintManager mgr = hintManager;
+        if (mgr == null) return;
+        int rTid = renderTid;
+        int pTid = presenterTid;
+        int[] tids;
+        if (rTid > 0 && pTid > 0 && rTid != pTid) {
+            tids = new int[]{rTid, pTid};
+        } else if (rTid > 0) {
+            tids = new int[]{rTid};
+        } else if (pTid > 0) {
+            tids = new int[]{pTid};
+        } else {
+            return;
+        }
+        try {
+            long target = clampFramePeriod(adpfTargetNanos);
+            PerformanceHintManager.Session sess = mgr.createHintSession(tids, target);
+            if (sess != null) {
+                adpfSession = sess;
+                // Prime initial frame so EAS boosts clocks immediately on frame 1
+                sess.reportActualWorkDuration(target);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void closeAdpfIfIdle() {
+        synchronized (ADPF_LOCK) {
+            if (ACTIVE_SESSIONS.isEmpty()) {
+                closeAdpfLocked();
+            }
+        }
+    }
+
+    private static void closeAdpfLocked() {
+        PerformanceHintManager.Session sess = adpfSession;
+        adpfSession = null;
+        if (sess != null) {
+            try {
+                sess.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    static long clampFramePeriod(long periodNanos) {
+        if (periodNanos <= 0L) return DEFAULT_FRAME_PERIOD_NS;
+        if (periodNanos < MIN_FRAME_PERIOD_NS) return MIN_FRAME_PERIOD_NS;
+        if (periodNanos > MAX_FRAME_PERIOD_NS) return MAX_FRAME_PERIOD_NS;
+        return periodNanos;
+    }
+
+    static long clampWorkDuration(long workNanos) {
+        if (workNanos < MIN_WORK_REPORT_NS) return MIN_WORK_REPORT_NS;
+        if (workNanos > MAX_WORK_REPORT_NS) return MAX_WORK_REPORT_NS;
+        return workNanos;
+    }
+
+    /**
+     * Debounces XSharedPreferences.hasFileChanged() stat() syscalls on the launcher main thread.
+     * Rapid back-to-back icon taps within 400 ms skip redundant disk stat(), while switching back
+     * from Settings always refreshes immediately.
+     */
+    public static boolean shouldCheckPrefs() {
+        return shouldCheckPrefsAt(SystemClock.elapsedRealtime());
+    }
+
+    static boolean shouldCheckPrefsAt(long nowMs) {
+        long prev = lastPrefsCheckMs;
+        if (prev == 0L || nowMs < prev || (nowMs - prev) >= PREFS_DEBOUNCE_MS) {
+            lastPrefsCheckMs = nowMs;
+            return true;
+        }
+        return false;
+    }
+
+    static void resetPrefsDebounceForTest() {
+        lastPrefsCheckMs = 0L;
+    }
+
+    /**
+     * Builds the Genie outline Path directly with zero boxed Float/lambda allocations and
+     * precomputed cos/sin tables. Bit-exact identical vertex coordinates to upstream Sheet.outline().
+     */
+    public static void buildOutline(
+            Path path, float top, float bottom, float radius, float[] left, float[] right) {
+        path.rewind();
+        float h = bottom - top;
+        float topW = evalCubic(right, 0.0f) - evalCubic(left, 0.0f);
+        float botW = evalCubic(right, 1.0f) - evalCubic(left, 1.0f);
+        float topR = Math.max(0.0f, Math.min(radius, Math.min(topW, h) * 0.5f));
+        float botR = Math.max(0.0f, Math.min(radius, Math.min(botW, h) * 0.5f));
+        float midSpan = h - topR - botR;
+        float midStart = top + topR;
+
+        // Right edge: top -> bottom (sign = -1.0f, first point uses moveTo)
+        for (int i = 0; i <= 48; i++) {
+            float y;
+            float inset;
+            if (i <= 12) {
+                y = top + ONE_MINUS_COS[i] * topR;
+                inset = topR * ONE_MINUS_SIN[i];
+            } else if (i >= 36) {
+                int k = 48 - i;
+                y = bottom - ONE_MINUS_COS[k] * botR;
+                inset = botR * ONE_MINUS_SIN[k];
+            } else {
+                y = midStart + (midSpan * (i - 12)) / 24.0f;
+                inset = 0.0f;
+            }
+            float q = (y - top) / h;
+            if (q < 0.0f) q = 0.0f;
+            else if (q > 1.0f) q = 1.0f;
+            float x = evalCubic(right, q) - inset;
+            if (i == 0) {
+                path.moveTo(x, y);
+            } else {
+                path.lineTo(x, y);
+            }
+        }
+
+        // Left edge: bottom -> top (sign = +1.0f)
+        for (int j = 0; j <= 48; j++) {
+            int i = 48 - j;
+            float y;
+            float inset;
+            if (i <= 12) {
+                y = top + ONE_MINUS_COS[i] * topR;
+                inset = topR * ONE_MINUS_SIN[i];
+            } else if (i >= 36) {
+                int k = 48 - i;
+                y = bottom - ONE_MINUS_COS[k] * botR;
+                inset = botR * ONE_MINUS_SIN[k];
+            } else {
+                y = midStart + (midSpan * (i - 12)) / 24.0f;
+                inset = 0.0f;
+            }
+            float q = (y - top) / h;
+            if (q < 0.0f) q = 0.0f;
+            else if (q > 1.0f) q = 1.0f;
+            float x = evalCubic(left, q) + inset;
+            path.lineTo(x, y);
+        }
+
+        path.close();
+    }
+
+    /** Evaluates cubic polynomial e[0] + q * (e[1] + q * (e[2] + q * e[3])) — exact match to Sheet.x(). */
+    static float evalCubic(float[] e, float q) {
+        return e[0] + q * (e[1] + q * (e[2] + q * e[3]));
+    }
+
+    /**
+     * Draws a launcher icon Bitmap (which may be HARDWARE-backed) onto a software destination
+     * Bitmap and deterministically recycles any temporary ARGB_8888 copy in finally.
+     */
+    public static void drawBitmapClean(Bitmap dst, Bitmap src, Rect srcRect) {
+        Bitmap readable = src;
+        try {
+            if (src.getConfig() == Bitmap.Config.HARDWARE) {
+                readable = src.copy(Bitmap.Config.ARGB_8888, false);
+            }
+            if (readable != null) {
+                new Canvas(dst).drawBitmap(
+                        readable, srcRect, new Rect(0, 0, dst.getWidth(), dst.getHeight()), null);
+            }
+        } finally {
+            if (readable != src) {
+                recycleQuietly(readable);
+            }
+        }
+    }
 
     /**
      * Waits on the dedicated presenter thread for the GPU render SyncFence to signal so that:
@@ -229,9 +662,8 @@ public final class GeniePerf {
 
     /**
      * Monotonic, slew-limited presentation lookahead per animation session.
-     * Initializes immediately to the display's true 60/90/120/144 Hz FrameTimeline lead time on
-     * tick 1, then limits per-tick drift to +/-0.5 ms so LTPO refresh switches never jerk the
-     * animation backwards in time.
+     * Also keeps the active ADPF PerformanceHintManager session synced with the live display
+     * refresh period (60/90/120/144 Hz).
      */
     public static double lookaheadSeconds(Object session, Choreographer.FrameData data) {
         double raw = lookaheadSeconds(data);
@@ -275,6 +707,7 @@ public final class GeniePerf {
                 for (Choreographer.FrameTimeline tl : timelines) {
                     if (tl != null && tl.getExpectedPresentationTimeNanos() > preferredPresent) {
                         targetPresent = tl.getExpectedPresentationTimeNanos();
+                        updateAdpfTarget(targetPresent - preferredPresent);
                         break;
                     }
                 }

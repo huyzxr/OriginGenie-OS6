@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **Tự động hook ROM Nội địa &amp; Quốc tế** | Một APK duy nhất tự nhận diện đúng tên gói &amp; engine launcher: máy Nội địa (`com.bbk.launcher2` · OriginOS 5/6/7) tự hook nhánh Nội địa, máy Quốc tế (`com.android.launcher3` · OriginOS 6 Global `16.0.0.830`) tự hook nhánh Quốc tế (`gdt.gdm` / `gdh.gdj` + tự dò từ điển R8 `gda..gdz`), đồng thời tự cập nhật phạm vi LSPosed, `HomeStore` và nút Buộc dừng launcher cho cả 2 gói. |
 | 🌊 **Hiệu ứng Genie mượt mà** | Biến dạng cửa sổ theo đường cong Bézier khi mở/đóng ứng dụng, hỗ trợ đảo chiều mượt khi vuốt ngắt quãng giữa chừng. |
-| 🚀 **Smooth Engine v1.8.7 (Chống lag Global &amp; Mali/LTPO)** | Shader AGSL 2 tầng siêu gọn (5 lệnh fetch, chống tràn thanh ghi GPU Mali/Adreno, ~80% pixel chạy 1-tap), đồng bộ `SyncFence` an toàn trên luồng presenter (không chặn hàng đợi SurfaceFlinger của launcher) + giới hạn tối đa 2 khung hình GPU đồng thời chống nghẽn, giảm 75% `captureLayers` khi mở app lạnh, lookahead đơn điệu cho màn hình LTPO và cache VRAM 15s / 3 slot. |
+| 🚀 **Smooth Engine v1.8.8 (Tối ưu hệ thống · 0 đổi hình ảnh)** | Giữ nguyên 100% hình ảnh &amp; đường cong Genie, tăng mượt tối đa nhờ **ADPF (`PerformanceHintManager`)** kích xung CPU/GPU đúng nhịp 60/90/120/144 Hz trong cửa sổ hoạt ảnh (~300 ms, tự ngắt sau 250 ms), **làm nóng GPU shader nền** (mượt ngay lần mở đầu tiên), phân tách ưu tiên luồng CPU (`-8` render/presenter · `0` capture), dựng viền **zero-GC LUT** loại bỏ ~200 cấp phát/frame, debounce `XSharedPreferences` 400 ms + dọn bitmap sạch, cùng shader AGSL 2 tầng &amp; `SyncFence` chống nghẽn SurfaceFlinger. |
 | 🎛️ **4 preset &amp; thanh trượt chi tiết** | Chọn nhanh **Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật** hoặc chỉnh riêng tốc độ, độ cong, độ kéo giãn, độ cao bật về và bo góc kèm bản xem trước trực tiếp. |
 | 🔄 **Buộc dừng launcher 1 chạm** | Nút buộc dừng `com.bbk.launcher2` tích hợp ngay trong app với cơ chế 2 lớp (Root `su` → Broadcast xác thực danh tính `setShareIdentityEnabled(true)` sang launcher đã hook), sau đó tự quay về màn hình chính. |
 | 🌐 **4 ngôn ngữ tích hợp** | **Tiếng Việt · English · 中文 (Giản thể &amp; Phồn thể) · Русский** — đổi trực tiếp trong app không cần đổi ngôn ngữ hệ thống. |
@@ -49,7 +49,7 @@ ROM Nội địa dùng gói `com.bbk.launcher2`, trong khi **OriginOS 6 Quốc t
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-1.8.7-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-1.8.8-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **Màn hình chính hệ thống** (máy Nội địa: `com.bbk.launcher2` · máy Quốc tế: `com.android.launcher3` — cả 2 đều tự hiện sẵn trong phạm vi khuyến nghị).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -61,7 +61,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-1.8.7-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-1.8.8-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công

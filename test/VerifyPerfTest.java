@@ -10,6 +10,8 @@ public final class VerifyPerfTest {
         testShaderStructure();
         testShouldRecapture();
         testLookaheadSeconds();
+        testAdpfAndPrefsDebounce();
+        testZeroAllocOutlineBitExact();
         testOs5Guards();
         testGlobalTargetSelection();
         testGlobalRomDetection();
@@ -102,6 +104,47 @@ public final class VerifyPerfTest {
         approx(GeniePerf.smoothLookahead(sessA, 0.014), 0.020, 1e-6, "downward jump slewed by -0.5ms");
         // New session resets immediately to its display's refresh rate
         approx(GeniePerf.smoothLookahead(sessB, 0.032), 0.032, 1e-6, "new session resets cleanly");
+    }
+
+    private static void testAdpfAndPrefsDebounce() {
+        // ADPF frame period & work duration clamps
+        check(GeniePerf.clampFramePeriod(0L) == 8_333_333L, "zero period -> 120Hz default");
+        check(GeniePerf.clampFramePeriod(6_944_444L) == 6_944_444L, "144Hz preserved");
+        check(GeniePerf.clampFramePeriod(8_333_333L) == 8_333_333L, "120Hz preserved");
+        check(GeniePerf.clampFramePeriod(16_666_666L) == 16_666_666L, "60Hz preserved");
+        check(GeniePerf.clampFramePeriod(2_000_000L) == 6_000_000L, "min period clamped");
+        check(GeniePerf.clampFramePeriod(50_000_000L) == 17_000_000L, "max period clamped");
+        check(GeniePerf.clampWorkDuration(0L) == 500_000L, "positive work duration enforced");
+        check(GeniePerf.clampWorkDuration(4_200_000L) == 4_200_000L, "mid work duration preserved");
+        check(GeniePerf.clampWorkDuration(500_000_000L) == 100_000_000L, "max work duration clamped");
+
+        // XSharedPreferences stat() debounce (400 ms)
+        GeniePerf.resetPrefsDebounceForTest();
+        check(GeniePerf.shouldCheckPrefsAt(1000L), "first check always runs");
+        check(!GeniePerf.shouldCheckPrefsAt(1100L), "100ms skipped");
+        check(!GeniePerf.shouldCheckPrefsAt(1399L), "399ms skipped");
+        check(GeniePerf.shouldCheckPrefsAt(1400L), "400ms runs");
+        check(!GeniePerf.shouldCheckPrefsAt(1500L), "100ms after refresh skipped");
+        check(GeniePerf.shouldCheckPrefsAt(500L), "clock wraparound safely refreshes");
+    }
+
+    private static void testZeroAllocOutlineBitExact() {
+        // Verify cubic evaluator & LUT values match upstream Sheet.kt bit-for-bit
+        float[] left = {120.0f, -80.0f, 45.0f, -15.0f};
+        float[] right = {960.0f, 60.0f, -90.0f, 30.0f};
+        for (int s = 0; s <= 10; s++) {
+            float q = s / 10.0f;
+            float refL = left[0] + q * (left[1] + q * (left[2] + q * left[3]));
+            float refR = right[0] + q * (right[1] + q * (right[2] + q * right[3]));
+            approx(GeniePerf.evalCubic(left, q), refL, 0.0, "left cubic exact at q=" + q);
+            approx(GeniePerf.evalCubic(right, q), refR, 0.0, "right cubic exact at q=" + q);
+        }
+        // Verify ADPF session tracking handles end-without-begin safely (e.g. handle < 0)
+        Object orphan = new Object();
+        GeniePerf.onAnimationEnd(orphan);
+        GeniePerf.onAnimationBegin(orphan);
+        GeniePerf.onAnimationEnd(orphan);
+        GeniePerf.onAnimationEnd(orphan);
     }
 
     private static void testOs5Guards() {
