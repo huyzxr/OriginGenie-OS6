@@ -1086,7 +1086,7 @@ fp_src = fp_src.replace(fp_tidy_old, fp_tidy_new, 1)
 fp_reclaim_method = """
 
 .method public final reclaimFree$genie()V
-    .locals 6
+    .locals 7
 
     iget-boolean v0, p0, Lio/github/genie/originos/FramePool;->closed:Z
 
@@ -1132,9 +1132,9 @@ fp_reclaim_method = """
 
     invoke-static {}, Lio/github/genie/originos/GeniePerf;->poolMaxSpare()I
 
-    move-result p0
+    move-result v6
 
-    if-ge v4, p0, :reclaim_close
+    if-ge v4, v6, :reclaim_close
 
     invoke-virtual {v3, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
@@ -1806,66 +1806,14 @@ gs_begin_old = """.method private static final begin$lambda$0(Lio/github/genie/o
     .locals 2
 
     .line 164
-    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;
-
-    move-result-object v0
-
-    move-object v1, p0
-
-    check-cast v1, Landroid/view/Choreographer$VsyncCallback;
-
-    invoke-virtual {v0, v1}, Landroid/view/Choreographer;->postVsyncCallback(Landroid/view/Choreographer$VsyncCallback;)V
-
-    iput-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;
-
-    .line 165
-    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->grab()V
-
-    return-void
-.end method"""
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
 gs_begin_new = """.method private static final begin$lambda$0(Lio/github/genie/originos/GenieSession;)V
     .locals 2
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onAnimationBegin(Ljava/lang/Object;)V
 
     .line 164
-    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;
-
-    move-result-object v0
-
-    move-object v1, p0
-
-    check-cast v1, Landroid/view/Choreographer$VsyncCallback;
-
-    invoke-virtual {v0, v1}, Landroid/view/Choreographer;->postVsyncCallback(Landroid/view/Choreographer$VsyncCallback;)V
-
-    iput-object v0, p0, Lio/github/genie/originos/GenieSession;->choreographer:Landroid/view/Choreographer;
-
-    .line 165
-    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
-
-    move-result v0
-
-    if-eqz v0, :do_grab
-
-    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
-
-    if-eqz v0, :do_grab
-
-    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
-
-    invoke-virtual {v0}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
-
-    move-result v0
-
-    if-eqz v0, :skip_grab
-
-    :do_grab
-    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->grab()V
-
-    :skip_grab
-    return-void
-.end method"""
+    invoke-static {}, Landroid/view/Choreographer;->getInstance()Landroid/view/Choreographer;"""
 assert gs_src.count(gs_begin_old) == 1, "GenieSession.begin$lambda$0 anchor not uniquely found"
 gs_src = gs_src.replace(gs_begin_old, gs_begin_new, 1)
 
@@ -2157,25 +2105,7 @@ gs_inh_new = """    iget-object v1, v0, Lio/github/genie/originos/GenieSession;-
 
     iput-object v1, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
 
-    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V
-
-    if-eqz v1, :cond_inh_no_seen
-
-    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isOptimized()Z
-
-    move-result v1
-
-    if-eqz v1, :cond_inh_no_seen
-
-    iget-boolean v1, v0, Lio/github/genie/originos/GenieSession;->seen:Z
-
-    if-eqz v1, :cond_inh_no_seen
-
-    const/4 v1, 0x1
-
-    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->seen:Z
-
-    :cond_inh_no_seen"""
+    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V"""
 assert gs_src.count(gs_inh_old) == 1, "GenieSession.inherit anchor not uniquely found"
 gs_src = gs_src.replace(gs_inh_old, gs_inh_new, 1)
 
@@ -2827,8 +2757,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.1.0-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20100").strip()
+app_version = os.environ.get("APP_VERSION", "2.1.1-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20101").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

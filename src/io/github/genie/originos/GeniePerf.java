@@ -83,8 +83,8 @@ public final class GeniePerf {
     private static final long PREFS_DEBOUNCE_MS = 250L;
     private static final long CONFIG_CACHE_TTL_MS = 5_000L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
-    private static final long BITMAP_RETIRE_DELAY_MS = 220L;
     private static final int MAX_DEFERRED_SLOT_CLOSES = 12;
+    private static final int MAX_DEFERRED_BITMAP_RECYCLES = 12;
     private static final int MAX_ICON_CACHE = 16;
     private static final long DEFAULT_FRAME_PERIOD_NS = 8_333_333L; // 120 Hz
     private static final long MIN_FRAME_PERIOD_NS = 6_000_000L;     // ~166 Hz
@@ -358,10 +358,11 @@ public final class GeniePerf {
     private static volatile RuntimeShader cachedIconShader;
     private static volatile BitmapShader dummy1x1Shader;
 
-    // Safe deferred refcounted VRAM recycling of intermediate captured Bitmaps (render-thread confined)
+    // Safe deferred refcounted VRAM recycling of intermediate captured Bitmaps (flushed on idle)
     private static final Object BITMAP_LOCK = new Object();
     private static final IdentityHashMap<Object, Bitmap> SESSION_BITMAPS = new IdentityHashMap<>(4);
     private static final IdentityHashMap<Bitmap, Integer> BITMAP_REFS = new IdentityHashMap<>(8);
+    private static final ArrayDeque<Bitmap> DEFERRED_BITMAP_RECYCLES = new ArrayDeque<>(8);
 
     // ADPF + Worker Thread + Deferred Slot Close + Prewarm state
     private static final Object ADPF_LOCK = new Object();
@@ -465,6 +466,7 @@ public final class GeniePerf {
                     if (!DEFERRED_SLOT_CLOSES.isEmpty()) {
                         rh.post(GeniePerf::drainDeferredSlotCloses);
                     }
+                    rh.post(GeniePerf::drainDeferredBitmapRecycles);
                 }
                 closeAdpfLocked();
             }
@@ -932,6 +934,7 @@ public final class GeniePerf {
                 } else {
                     closeAdpfLocked();
                     drainDeferredSlotClosesLocked();
+                    drainDeferredBitmapRecycles();
                 }
             }
         }
@@ -1214,9 +1217,8 @@ public final class GeniePerf {
         }
     }
 
-    /** Releases a session's captured Bitmap refcount & detaches icon composite inputs at session end. */
+    /** Releases a session's captured Bitmap refcount; actual VRAM recycle waits for animation idle. */
     public static void onSessionRelease(Object session) {
-        detachIconShaderInputs();
         if (session == null) return;
         synchronized (BITMAP_LOCK) {
             Bitmap oldBitmap = SESSION_BITMAPS.remove(session);
@@ -1234,16 +1236,32 @@ public final class GeniePerf {
             return;
         }
         BITMAP_REFS.remove(bmp);
-        Handler rh = renderHandler;
-        if (rh != null) {
-            rh.postDelayed(() -> {
-                synchronized (BITMAP_LOCK) {
-                    if (BITMAP_REFS.containsKey(bmp)) {
-                        return;
-                    }
+        if (!DEFERRED_BITMAP_RECYCLES.contains(bmp)) {
+            DEFERRED_BITMAP_RECYCLES.addLast(bmp);
+            while (DEFERRED_BITMAP_RECYCLES.size() > MAX_DEFERRED_BITMAP_RECYCLES) {
+                Bitmap oldest = DEFERRED_BITMAP_RECYCLES.pollFirst();
+                if (oldest != null && !BITMAP_REFS.containsKey(oldest)) {
+                    recycleQuietly(oldest);
                 }
-                recycleQuietly(bmp);
-            }, BITMAP_RETIRE_DELAY_MS);
+            }
+        }
+    }
+
+    private static void drainDeferredBitmapRecycles() {
+        detachIconShaderInputs();
+        Bitmap[] toRecycle;
+        synchronized (BITMAP_LOCK) {
+            if (DEFERRED_BITMAP_RECYCLES.isEmpty()) return;
+            toRecycle = DEFERRED_BITMAP_RECYCLES.toArray(new Bitmap[0]);
+            DEFERRED_BITMAP_RECYCLES.clear();
+            for (int i = 0; i < toRecycle.length; i++) {
+                if (toRecycle[i] != null && BITMAP_REFS.containsKey(toRecycle[i])) {
+                    toRecycle[i] = null;
+                }
+            }
+        }
+        for (Bitmap bmp : toRecycle) {
+            recycleQuietly(bmp);
         }
     }
 
@@ -1321,6 +1339,7 @@ public final class GeniePerf {
         }
         if (idle) {
             drainDeferredSlotCloses();
+            drainDeferredBitmapRecycles();
         }
     }
 
@@ -1503,7 +1522,17 @@ public final class GeniePerf {
     public static Bitmap prepareIconBitmap(Bitmap src, Rect srcRect) {
         int w = srcRect.width();
         int h = srcRect.height();
-        if (!optimized) {
+        boolean cacheable = optimized;
+        if (cacheable) {
+            try {
+                if (src.isMutable() && src.getConfig() != Bitmap.Config.HARDWARE) {
+                    cacheable = false;
+                }
+            } catch (Throwable ignored) {
+                cacheable = false;
+            }
+        }
+        if (!cacheable) {
             Bitmap dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             drawBitmapClean(dst, src, srcRect);
             return dst;
