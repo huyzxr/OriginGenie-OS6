@@ -585,8 +585,8 @@ for shader_file in ("Sheet.smali", "Preview.smali"):
     assert stxt.count(OLD_SHADER) == 1, f"AGSL shader literal not uniquely found in {shader_file}"
     sp.write_text(stxt.replace(OLD_SHADER, NEW_SHADER, 1), encoding="utf-8")
 
-# GenieSession.smali creates its RuntimeShader dynamically via GeniePerf.createPageShader()
-# so the user can live-switch between Original 1.8 (13-fetch loop) and Optimized (5-fetch 2-tier)
+# GenieSession.smali borrows a pooled Analytic RuntimeShader (or creates Original 1.8 shader)
+# via GeniePerf.borrowPageShader() so the Launcher Main Thread skips SkSL parsing on app tap.
 gs_shader_path = apk_dir / "smali/io/github/genie/originos/GenieSession.smali"
 gs_shader_src = gs_shader_path.read_text(encoding="utf-8")
 gs_shader_old = (
@@ -595,7 +595,7 @@ gs_shader_old = (
     "    invoke-direct {p1, p2}, Landroid/graphics/RuntimeShader;-><init>(Ljava/lang/String;)V"
 )
 gs_shader_new = (
-    "    invoke-static {}, Lio/github/genie/originos/GeniePerf;->createPageShader()Landroid/graphics/RuntimeShader;\n\n"
+    "    invoke-static {}, Lio/github/genie/originos/GeniePerf;->borrowPageShader()Landroid/graphics/RuntimeShader;\n\n"
     "    move-result-object p1"
 )
 assert gs_shader_src.count(gs_shader_old) == 1, "GenieSession RuntimeShader init anchor not uniquely found"
@@ -745,15 +745,17 @@ fp_draw_old = re.compile(
     flags=re.MULTILINE,
 )
 fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/originos/FramePool;Lkotlin/jvm/functions/Function1;Lio/github/genie/originos/FramePool$Slot;JLandroid/graphics/HardwareBufferRenderer$RenderResult;)V
-    .locals 6
+    .locals 7
 
-    new-instance v0, Landroid/view/SurfaceControl$Transaction;
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->acquirePresenterTx()Landroid/view/SurfaceControl$Transaction;
 
-    invoke-direct {v0}, Landroid/view/SurfaceControl$Transaction;-><init>()V
+    move-result-object v0
 
     invoke-virtual {p5}, Landroid/graphics/HardwareBufferRenderer$RenderResult;->getFence()Landroid/hardware/SyncFence;
 
     move-result-object v1
+
+    const/4 v6, 0x0
 
     :try_start_0
     invoke-virtual {p5}, Landroid/graphics/HardwareBufferRenderer$RenderResult;->getStatus()I
@@ -770,7 +772,7 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     if-eqz v2, :cond_0
 
-    invoke-static {}, Lio/github/genie/originos/GeniePerf;->reportGpuFrameDone()V
+    invoke-static {p2}, Lio/github/genie/originos/GeniePerf;->reportGpuFrameDone(Ljava/lang/Object;)V
 
     iget-boolean v2, p0, Lio/github/genie/originos/FramePool;->closed:Z
 
@@ -811,14 +813,16 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-direct {v4, p0, p2}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda4;-><init>(Lio/github/genie/originos/FramePool;Lio/github/genie/originos/FramePool$Slot;)V
 
-    invoke-static {v0, v2, v3, v4}, Lio/github/genie/originos/GeniePerf;->presentBuffer(Landroid/view/SurfaceControl$Transaction;Landroid/view/SurfaceControl;Landroid/hardware/HardwareBuffer;Ljava/util/function/Consumer;)Z
+    invoke-static {v0, v2, v3, v4, p2}, Lio/github/genie/originos/GeniePerf;->presentBuffer(Landroid/view/SurfaceControl$Transaction;Landroid/view/SurfaceControl;Landroid/hardware/HardwareBuffer;Ljava/util/function/Consumer;Ljava/lang/Object;)Z
+
+    move-result v6
     :try_end_0
     .catchall {:try_start_0 .. :try_end_0} :catchall_0
 
     :cond_0
     invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->closeQuietly(Landroid/hardware/SyncFence;)V
 
-    invoke-virtual {v0}, Landroid/view/SurfaceControl$Transaction;->close()V
+    invoke-static {v0, v6}, Lio/github/genie/originos/GeniePerf;->releasePresenterTx(Landroid/view/SurfaceControl$Transaction;Z)V
 
     iget-object v2, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
 
@@ -835,7 +839,9 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->closeQuietly(Landroid/hardware/SyncFence;)V
 
-    invoke-virtual {v0}, Landroid/view/SurfaceControl$Transaction;->close()V
+    const/4 v3, 0x0
+
+    invoke-static {v0, v3}, Lio/github/genie/originos/GeniePerf;->releasePresenterTx(Landroid/view/SurfaceControl$Transaction;Z)V
 
     iget-object v3, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
 
@@ -850,16 +856,162 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 fp_src, fp_n = fp_draw_old.subn(fp_draw_new, fp_src)
 assert fp_n == 1, f"Expected 1 FramePool.draw$lambda$1 replacement, got {fp_n}"
 
-fp_submit_anchor = "    invoke-virtual {v7, p1}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V"
-assert fp_src.count(fp_submit_anchor) == 1, "FramePool.draw setDrawing anchor not uniquely found"
-fp_src = fp_src.replace(
-    fp_submit_anchor,
-    fp_submit_anchor + "\n\n    invoke-static {}, Lio/github/genie/originos/GeniePerf;->markFrameSubmit()V",
-    1,
-)
+fp_rec_old = """    :try_start_0
+    sget-object v2, Landroid/graphics/PorterDuff$Mode;->CLEAR:Landroid/graphics/PorterDuff$Mode;
+
+    invoke-virtual {v0, v1, v2}, Landroid/graphics/RecordingCanvas;->drawColor(ILandroid/graphics/PorterDuff$Mode;)V
+
+    .line 78
+    invoke-interface {p1, v0}, Lkotlin/jvm/functions/Function1;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 80
+    invoke-virtual {v7}, Lio/github/genie/originos/FramePool$Slot;->getNode()Landroid/graphics/RenderNode;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/graphics/RenderNode;->endRecording()V
+
+    const/4 p1, 0x1
+
+    .line 82
+    invoke-virtual {v7, p1}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V
+
+    .line 83
+    invoke-virtual {v7}, Lio/github/genie/originos/FramePool$Slot;->getRenderer()Landroid/graphics/HardwareBufferRenderer;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/graphics/HardwareBufferRenderer;->obtainRenderRequest()Landroid/graphics/HardwareBufferRenderer$RenderRequest;
+
+    move-result-object v0
+
+    iget-object v1, p0, Lio/github/genie/originos/FramePool;->presenter:Landroid/os/Handler;
+
+    new-instance v2, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda0;
+
+    invoke-direct {v2, v1}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda0;-><init>(Landroid/os/Handler;)V
+
+    new-instance v4, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda1;
+
+    move-object v5, p0
+
+    move-wide v8, p2
+
+    move-object v6, p4
+
+    invoke-direct/range {v4 .. v9}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda1;-><init>(Lio/github/genie/originos/FramePool;Lkotlin/jvm/functions/Function1;Lio/github/genie/originos/FramePool$Slot;J)V
+
+    invoke-virtual {v0, v2, v4}, Landroid/graphics/HardwareBufferRenderer$RenderRequest;->draw(Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)V
+
+    return p1
+
+    :catchall_0
+    move-exception v0
+
+    move-object p0, v0
+
+    .line 80
+    invoke-virtual {v7}, Lio/github/genie/originos/FramePool$Slot;->getNode()Landroid/graphics/RenderNode;"""
+fp_rec_new = """    invoke-static {v7}, Lio/github/genie/originos/GeniePerf;->beginSlotRecord(Ljava/lang/Object;)V
+
+    :try_start_0
+    sget-object v2, Landroid/graphics/PorterDuff$Mode;->CLEAR:Landroid/graphics/PorterDuff$Mode;
+
+    invoke-virtual {v0, v1, v2}, Landroid/graphics/RecordingCanvas;->drawColor(ILandroid/graphics/PorterDuff$Mode;)V
+
+    .line 78
+    invoke-interface {p1, v0}, Lkotlin/jvm/functions/Function1;->invoke(Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->endSlotRecord()V
+
+    .line 80
+    invoke-virtual {v7}, Lio/github/genie/originos/FramePool$Slot;->getNode()Landroid/graphics/RenderNode;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/graphics/RenderNode;->endRecording()V
+
+    const/4 p1, 0x1
+
+    .line 82
+    invoke-virtual {v7, p1}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V
+
+    invoke-static {v7}, Lio/github/genie/originos/GeniePerf;->markFrameSubmit(Ljava/lang/Object;)V
+
+    .line 83
+    invoke-virtual {v7}, Lio/github/genie/originos/FramePool$Slot;->getRenderer()Landroid/graphics/HardwareBufferRenderer;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/graphics/HardwareBufferRenderer;->obtainRenderRequest()Landroid/graphics/HardwareBufferRenderer$RenderRequest;
+
+    move-result-object v0
+
+    iget-object v1, p0, Lio/github/genie/originos/FramePool;->presenter:Landroid/os/Handler;
+
+    invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->executorFor(Landroid/os/Handler;)Ljava/util/concurrent/Executor;
+
+    move-result-object v2
+
+    new-instance v4, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda1;
+
+    move-object v5, p0
+
+    move-wide v8, p2
+
+    move-object v6, p4
+
+    invoke-direct/range {v4 .. v9}, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda1;-><init>(Lio/github/genie/originos/FramePool;Lkotlin/jvm/functions/Function1;Lio/github/genie/originos/FramePool$Slot;J)V
+
+    invoke-virtual {v0, v2, v4}, Landroid/graphics/HardwareBufferRenderer$RenderRequest;->draw(Ljava/util/concurrent/Executor;Ljava/util/function/Consumer;)V
+
+    return p1
+
+    :catchall_0
+    move-exception v0
+
+    move-object p0, v0
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->endSlotRecord()V
+
+    .line 80
+    invoke-virtual {v7}, Lio/github/genie/originos/FramePool$Slot;->getNode()Landroid/graphics/RenderNode;"""
+assert fp_src.count(fp_rec_old) == 1, "FramePool.draw record/submit anchor not uniquely found"
+fp_src = fp_src.replace(fp_rec_old, fp_rec_new, 1)
+
+fp_rel_old = """    .line 112
+    invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z"""
+fp_rel_new = """    .line 112
+    invoke-static {p2}, Lio/github/genie/originos/GeniePerf;->noteReleaseFence(Landroid/hardware/SyncFence;)V
+
+    invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z"""
+assert fp_src.count(fp_rel_old) == 1, "FramePool.released anchor not uniquely found"
+fp_src = fp_src.replace(fp_rel_old, fp_rel_new, 1)
 fp_path.write_text(fp_src, encoding="utf-8")
 
-# 1h-2b. FlyingIcon.smali: deterministically recycle temporary HARDWARE->ARGB_8888 bitmap copy
+# 1h-2a. FramePool$Slot.smali: clean up per-slot metadata on close()
+fps_path = apk_dir / "smali/io/github/genie/originos/FramePool$Slot.smali"
+fps_src = fps_path.read_text(encoding="utf-8")
+fps_close_old = """.method public final close()V
+    .locals 1
+
+    .line 53
+    iget-object v0, p0, Lio/github/genie/originos/FramePool$Slot;->released:Landroid/hardware/SyncFence;"""
+fps_close_new = """.method public final close()V
+    .locals 1
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->forgetSlot(Ljava/lang/Object;)V
+
+    .line 53
+    iget-object v0, p0, Lio/github/genie/originos/FramePool$Slot;->released:Landroid/hardware/SyncFence;"""
+assert fps_src.count(fps_close_old) == 1, "FramePool$Slot.close anchor not uniquely found"
+fps_path.write_text(fps_src.replace(fps_close_old, fps_close_new, 1), encoding="utf-8")
+
+# 1h-2b. FlyingIcon.smali: deterministic copy cleanup, linear filter & single-pass shader helpers
 fi_path = apk_dir / "smali/io/github/genie/originos/FlyingIcon.smali"
 fi_src = fi_path.read_text(encoding="utf-8")
 fi_copy_old = """    invoke-virtual {p1}, Landroid/graphics/Bitmap;->getConfig()Landroid/graphics/Bitmap$Config;
@@ -899,7 +1051,188 @@ fi_copy_old = """    invoke-virtual {p1}, Landroid/graphics/Bitmap;->getConfig()
     invoke-virtual {v0, p1, p3, v1, v3}, Landroid/graphics/Canvas;->drawBitmap(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Rect;Landroid/graphics/Paint;)V"""
 fi_copy_new = """    invoke-static {p2, p1, p3}, Lio/github/genie/originos/GeniePerf;->drawBitmapClean(Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Landroid/graphics/Rect;)V"""
 assert fi_src.count(fi_copy_old) == 1, "FlyingIcon HARDWARE copy anchor not uniquely found"
-fi_path.write_text(fi_src.replace(fi_copy_old, fi_copy_new, 1), encoding="utf-8")
+fi_src = fi_src.replace(fi_copy_old, fi_copy_new, 1)
+
+fi_shader_old = """    iput-object p1, p0, Lio/github/genie/originos/FlyingIcon;->shader:Landroid/graphics/BitmapShader;"""
+fi_shader_new = """    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->setLinearFilter(Landroid/graphics/BitmapShader;)V
+
+    iput-object p1, p0, Lio/github/genie/originos/FlyingIcon;->shader:Landroid/graphics/BitmapShader;"""
+assert fi_src.count(fi_shader_old) == 1, "FlyingIcon shader init anchor not uniquely found"
+fi_src = fi_src.replace(fi_shader_old, fi_shader_new, 1)
+
+fi_helpers = """
+
+.method public final getBackground$genie()I
+    .locals 1
+
+    iget v0, p0, Lio/github/genie/originos/FlyingIcon;->background:I
+
+    return v0
+.end method
+
+.method public final prepareShader$genie(FFF)Landroid/graphics/BitmapShader;
+    .locals 3
+
+    iget-object v0, p0, Lio/github/genie/originos/FlyingIcon;->picture:Landroid/graphics/Bitmap;
+
+    invoke-virtual {v0}, Landroid/graphics/Bitmap;->getWidth()I
+
+    move-result v0
+
+    int-to-float v0, v0
+
+    div-float v0, p3, v0
+
+    iget-object v1, p0, Lio/github/genie/originos/FlyingIcon;->placement:Landroid/graphics/Matrix;
+
+    invoke-virtual {v1, v0, v0}, Landroid/graphics/Matrix;->setScale(FF)V
+
+    const/high16 v2, 0x3f000000    # 0.5f
+
+    mul-float/2addr p3, v2
+
+    sub-float/2addr p1, p3
+
+    iget-object p3, p0, Lio/github/genie/originos/FlyingIcon;->picture:Landroid/graphics/Bitmap;
+
+    invoke-virtual {p3}, Landroid/graphics/Bitmap;->getHeight()I
+
+    move-result p3
+
+    int-to-float p3, p3
+
+    mul-float/2addr p3, v0
+
+    mul-float/2addr p3, v2
+
+    sub-float/2addr p2, p3
+
+    invoke-virtual {v1, p1, p2}, Landroid/graphics/Matrix;->postTranslate(FF)Z
+
+    iget-object p1, p0, Lio/github/genie/originos/FlyingIcon;->shader:Landroid/graphics/BitmapShader;
+
+    invoke-virtual {p1, v1}, Landroid/graphics/BitmapShader;->setLocalMatrix(Landroid/graphics/Matrix;)V
+
+    return-object p1
+.end method
+"""
+fi_path.write_text(fi_src + fi_helpers, encoding="utf-8")
+
+# 1h-2c. GenieController.smali: zero-reflection MethodHandle getProgress() invoker
+gc_path = apk_dir / "smali/io/github/genie/originos/GenieController.smali"
+gc_src = gc_path.read_text(encoding="utf-8")
+gc_prog_old = """.method private static final _init_$lambda$1(Lio/github/genie/originos/LauncherContract;I)F
+    .locals 1
+
+    .line 13
+    invoke-virtual {p0}, Lio/github/genie/originos/LauncherContract;->getProgress()Ljava/lang/reflect/Method;
+
+    move-result-object p0
+
+    invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+
+    move-result-object p1
+
+    filled-new-array {p1}, [Ljava/lang/Object;
+
+    move-result-object p1
+
+    const/4 v0, 0x0
+
+    invoke-virtual {p0, v0, p1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p0
+
+    const-string p1, "null cannot be cast to non-null type kotlin.Float"
+
+    invoke-static {p0, p1}, Lkotlin/jvm/internal/Intrinsics;->checkNotNull(Ljava/lang/Object;Ljava/lang/String;)V
+
+    check-cast p0, Ljava/lang/Float;
+
+    invoke-virtual {p0}, Ljava/lang/Float;->floatValue()F
+
+    move-result p0
+
+    return p0
+.end method"""
+gc_prog_new = """.method private static final _init_$lambda$1(Lio/github/genie/originos/LauncherContract;I)F
+    .locals 1
+
+    .line 13
+    invoke-virtual {p0}, Lio/github/genie/originos/LauncherContract;->getProgress()Ljava/lang/reflect/Method;
+
+    move-result-object p0
+
+    invoke-static {p0, p1}, Lio/github/genie/originos/GeniePerf;->invokeProgress(Ljava/lang/reflect/Method;I)F
+
+    move-result p0
+
+    return p0
+.end method"""
+assert gc_src.count(gc_prog_old) == 1, "GenieController._init_$lambda$1 progress anchor not uniquely found"
+gc_path.write_text(gc_src.replace(gc_prog_old, gc_prog_new, 1), encoding="utf-8")
+
+# 1h-2d. WindowMotion.smali: zero-alloc advance() (unroll Channel[4] array allocation per VSync)
+wm_path = apk_dir / "smali/io/github/genie/originos/WindowMotion.smali"
+wm_src = wm_path.read_text(encoding="utf-8")
+wm_adv_old = """    const/4 v3, 0x4
+
+    .line 169
+    new-array v4, v3, [Lio/github/genie/originos/WindowMotion$Channel;
+
+    iget-object v7, v0, Lio/github/genie/originos/WindowMotion;->x:Lio/github/genie/originos/WindowMotion$Channel;
+
+    aput-object v7, v4, v6
+
+    iget-object v7, v0, Lio/github/genie/originos/WindowMotion;->y:Lio/github/genie/originos/WindowMotion$Channel;
+
+    aput-object v7, v4, v5
+
+    const/4 v5, 0x2
+
+    iget-object v7, v0, Lio/github/genie/originos/WindowMotion;->w:Lio/github/genie/originos/WindowMotion$Channel;
+
+    aput-object v7, v4, v5
+
+    const/4 v5, 0x3
+
+    iget-object v7, v0, Lio/github/genie/originos/WindowMotion;->crop:Lio/github/genie/originos/WindowMotion$Channel;
+
+    aput-object v7, v4, v5
+
+    :goto_3
+    if-ge v6, v3, :cond_5
+
+    aget-object v5, v4, v6
+
+    invoke-virtual {v5, v1, v2}, Lio/github/genie/originos/WindowMotion$Channel;->advance(D)V
+
+    add-int/lit8 v6, v6, 0x1
+
+    goto :goto_3
+
+    .line 170
+    :cond_5"""
+wm_adv_new = """    .line 169
+    iget-object v3, v0, Lio/github/genie/originos/WindowMotion;->x:Lio/github/genie/originos/WindowMotion$Channel;
+
+    invoke-virtual {v3, v1, v2}, Lio/github/genie/originos/WindowMotion$Channel;->advance(D)V
+
+    iget-object v3, v0, Lio/github/genie/originos/WindowMotion;->y:Lio/github/genie/originos/WindowMotion$Channel;
+
+    invoke-virtual {v3, v1, v2}, Lio/github/genie/originos/WindowMotion$Channel;->advance(D)V
+
+    iget-object v3, v0, Lio/github/genie/originos/WindowMotion;->w:Lio/github/genie/originos/WindowMotion$Channel;
+
+    invoke-virtual {v3, v1, v2}, Lio/github/genie/originos/WindowMotion$Channel;->advance(D)V
+
+    iget-object v3, v0, Lio/github/genie/originos/WindowMotion;->crop:Lio/github/genie/originos/WindowMotion$Channel;
+
+    invoke-virtual {v3, v1, v2}, Lio/github/genie/originos/WindowMotion$Channel;->advance(D)V
+
+    .line 170"""
+assert wm_src.count(wm_adv_old) == 1, "WindowMotion.advance Channel[4] anchor not uniquely found"
+wm_path.write_text(wm_src.replace(wm_adv_old, wm_adv_new, 1), encoding="utf-8")
 
 # 1h-3. LayerCapture.smali: zero-leak hasContent() + immediate recycle of rejected captures
 lc2_path = apk_dir / "smali/io/github/genie/originos/LayerCapture.smali"
@@ -1218,53 +1551,115 @@ gs_fin_new = """.method private static final finish$lambda$0(Lio/github/genie/or
 assert gs_src.count(gs_fin_old) == 1, "GenieSession.finish$lambda$0 anchor not uniquely found"
 gs_src = gs_src.replace(gs_fin_old, gs_fin_new, 1)
 
-# 1h-6. GenieSession.paint$lambda$0: zero-GC precomputed-LUT outline builder (bit-exact Path)
-gs_outline_old = """    .line 417
-    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
+# 1h-6. GenieSession.paint$lambda$0: Single-Pass Analytic AA drawRect + FlyingIcon composite (Optimized)
+#       or authentic upstream concave drawPath pipeline (Original 1.8) via GeniePerf.drawFrame()
+gs_paint_old = re.compile(
+    r"\.method private static final paint\$lambda\$0\("
+    r"Lio/github/genie/originos/GenieSession;FFLandroid/graphics/Canvas;\)Lkotlin/Unit;"
+    r"[\s\S]*?^\.end method$",
+    flags=re.MULTILINE,
+)
+gs_paint_new = """.method private static final paint$lambda$0(Lio/github/genie/originos/GenieSession;FFLandroid/graphics/Canvas;)Lkotlin/Unit;
+    .locals 11
 
-    invoke-virtual {v0}, Landroid/graphics/Path;->rewind()V
+    move-object v0, p3
 
-    .line 418
-    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->sheet:Lio/github/genie/originos/Sheet;
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->sheet:Lio/github/genie/originos/Sheet;
 
-    new-instance v1, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda17;
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->geometry:Lio/github/genie/originos/WindowGeometry;
 
-    invoke-direct {v1, p0}, Lio/github/genie/originos/GenieSession$$ExternalSyntheticLambda17;-><init>(Lio/github/genie/originos/GenieSession;)V
+    iget-object v3, p0, Lio/github/genie/originos/GenieSession;->page:Landroid/graphics/RuntimeShader;
 
-    invoke-virtual {v0, v1}, Lio/github/genie/originos/Sheet;->outline(Lkotlin/jvm/functions/Function2;)V
+    iget-object v4, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
 
-    .line 419
-    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
+    iget-object v5, p0, Lio/github/genie/originos/GenieSession;->paint:Landroid/graphics/Paint;
 
-    invoke-virtual {v0}, Landroid/graphics/Path;->close()V"""
-gs_outline_new = """    .line 417
-    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
+    iget-object v6, p0, Lio/github/genie/originos/GenieSession;->outline:Landroid/graphics/Path;
 
-    iget-object v6, p0, Lio/github/genie/originos/GenieSession;->sheet:Lio/github/genie/originos/Sheet;
+    iget-object v7, p0, Lio/github/genie/originos/GenieSession;->icon:Lio/github/genie/originos/FlyingIcon;
 
-    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getTop()F
+    move v8, p1
 
-    move-result v1
+    move v9, p2
 
-    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getBottom()F
+    if-eqz v7, :no_icon
 
-    move-result v2
+    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->iconSize()F
 
-    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getRadius()F
+    move-result v10
 
-    move-result v3
+    goto :call_draw
 
-    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getLeft()[F
+    :no_icon
+    const/4 v10, 0x0
 
-    move-result-object v4
+    :call_draw
+    invoke-static/range {v0 .. v10}, Lio/github/genie/originos/GeniePerf;->drawFrame(Landroid/graphics/Canvas;Lio/github/genie/originos/Sheet;Lio/github/genie/originos/WindowGeometry;Landroid/graphics/RuntimeShader;Landroid/graphics/BitmapShader;Landroid/graphics/Paint;Landroid/graphics/Path;Lio/github/genie/originos/FlyingIcon;FFF)V
 
-    invoke-virtual {v6}, Lio/github/genie/originos/Sheet;->getRight()[F
+    sget-object p0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
 
-    move-result-object v5
+    return-object p0
+.end method"""
+gs_src, paint_n = gs_paint_old.subn(gs_paint_new, gs_src)
+assert paint_n == 1, f"Expected 1 GenieSession.paint$lambda$0 replacement, got {paint_n}"
 
-    invoke-static/range {v0 .. v5}, Lio/github/genie/originos/GeniePerf;->buildOutline(Landroid/graphics/Path;FFF[F[F)V"""
-assert gs_src.count(gs_outline_old) == 1, "GenieSession.paint$lambda$0 outline anchor not uniquely found"
-gs_src = gs_src.replace(gs_outline_old, gs_outline_new, 1)
+# 1h-6b. GenieSession: linear filter on captured BitmapShader + deferred refcounted VRAM recycle
+#        + RuntimeShader pool return on releaseOverlay
+gs_sf_old = """    invoke-virtual {v0, v1}, Landroid/graphics/BitmapShader;->setLocalMatrix(Landroid/graphics/Matrix;)V
+
+    return-object v0"""
+gs_sf_new = """    invoke-virtual {v0, v1}, Landroid/graphics/BitmapShader;->setLocalMatrix(Landroid/graphics/Matrix;)V
+
+    invoke-static {v0}, Lio/github/genie/originos/GeniePerf;->setLinearFilter(Landroid/graphics/BitmapShader;)V
+
+    return-object v0"""
+assert gs_src.count(gs_sf_old) == 1, "GenieSession.shaderFor anchor not uniquely found"
+gs_src = gs_src.replace(gs_sf_old, gs_sf_new, 1)
+
+gs_cap_rep_old = """    iput-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    .line 392
+    invoke-direct {p0, p1}, Lio/github/genie/originos/GenieSession;->shaderFor(Landroid/graphics/Bitmap;)Landroid/graphics/BitmapShader;"""
+gs_cap_rep_new = """    iput-boolean v0, p0, Lio/github/genie/originos/GenieSession;->seen:Z
+
+    invoke-static {p0, p1}, Lio/github/genie/originos/GeniePerf;->onCaptureReplaced(Ljava/lang/Object;Landroid/graphics/Bitmap;)V
+
+    .line 392
+    invoke-direct {p0, p1}, Lio/github/genie/originos/GenieSession;->shaderFor(Landroid/graphics/Bitmap;)Landroid/graphics/BitmapShader;"""
+assert gs_src.count(gs_cap_rep_old) == 1, "GenieSession.captured replace anchor not uniquely found"
+gs_src = gs_src.replace(gs_cap_rep_old, gs_cap_rep_new, 1)
+
+gs_inh_old = """    iget-object v1, v0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
+
+    iput-object v1, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;"""
+gs_inh_new = """    iget-object v1, v0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
+
+    iput-object v1, p0, Lio/github/genie/originos/GenieSession;->shader:Landroid/graphics/BitmapShader;
+
+    invoke-static {p0, v0}, Lio/github/genie/originos/GeniePerf;->onSessionInherit(Ljava/lang/Object;Ljava/lang/Object;)V"""
+assert gs_src.count(gs_inh_old) == 1, "GenieSession.inherit anchor not uniquely found"
+gs_src = gs_src.replace(gs_inh_old, gs_inh_new, 1)
+
+gs_rel_ov_old = """    .line 573
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->frames:Lio/github/genie/originos/FramePool;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/FramePool;->close()V
+
+    const/4 v0, 0x0"""
+gs_rel_ov_new = """    .line 573
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->frames:Lio/github/genie/originos/FramePool;
+
+    invoke-virtual {v0}, Lio/github/genie/originos/FramePool;->close()V
+
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->page:Landroid/graphics/RuntimeShader;
+
+    invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->returnPageShader(Landroid/graphics/RuntimeShader;)V
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->onSessionRelease(Ljava/lang/Object;)V
+
+    const/4 v0, 0x0"""
+assert gs_src.count(gs_rel_ov_old) == 1, "GenieSession.releaseOverlay anchor not uniquely found"
+gs_src = gs_src.replace(gs_rel_ov_old, gs_rel_ov_new, 1)
 
 # 1h-7. GenieSession.show() & onVsync(): seamless reversible native handoff once opening warp settles
 #       so OriginOS 6's app StatusBar (child of appLeash) switches to 100% native resolution immediately
@@ -1483,7 +1878,7 @@ extra_en = """    <string name="force_stop_launcher">Force stop launcher</string
     <string name="engine_mode_title">Engine mode</string>
     <string name="engine_mode_orig">Unoptimized (1.8)</string>
     <string name="engine_mode_opt">Optimized</string>
-    <string name="engine_mode_desc_opt">Active: Optimized Smooth Engine (ADPF boost, 5-fetch shader, -8/0 CPU priority, adaptive Hz/LTPO, crisp StatusBar handoff). Applies on next app open.</string>
+    <string name="engine_mode_desc_opt">Active: Ultra Smooth Engine v2.0 (single-pass analytic shader, tight HWC crop, per-slot ADPF + RenderThread, shader pooling, 16×16 GPU probe, zero-reflection MethodHandle, crisp StatusBar). Applies on next app open.</string>
     <string name="engine_mode_desc_orig">Active: Original 1.8 engine (13-fetch loop shader, no ADPF, fixed 18 ms lookahead, -4 priority, full-tail overlay). Open an app to compare.</string>
     <string name="engine_toast_opt">Switched to Optimized mode — open an app to compare</string>
     <string name="engine_toast_orig">Switched to Unoptimized (original 1.8) — open an app to compare</string>
@@ -1559,7 +1954,7 @@ LOCALES = {
     <string name="engine_mode_title">Chế độ động cơ</string>
     <string name="engine_mode_orig">Chưa tối ưu (gốc)</string>
     <string name="engine_mode_opt">Đã tối ưu</string>
-    <string name="engine_mode_desc_opt">Đang bật: Chế độ tối ưu (ADPF, shader 5-fetch, ưu tiên CPU -8/0, tự thích ứng Hz/LTPO, thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
+    <string name="engine_mode_desc_opt">Đang bật: Ultra Smooth Engine v2.0 (shader giải tích 1 pass, cắt vùng HWC, ADPF theo slot + RenderThread, pool shader, thăm dò GPU 16×16, thanh trạng thái sắc nét). Áp dụng ngay lần mở app tiếp theo.</string>
     <string name="engine_mode_desc_orig">Đang bật: Bản gốc 1.8 chưa tối ưu (shader 13-fetch, không ADPF, lookahead 18 ms cố định, ưu tiên -4, overlay phủ hết hoạt ảnh). Mở app để so sánh trực tiếp.</string>
     <string name="engine_toast_opt">Đã bật chế độ Đã tối ưu — mở app để cảm nhận</string>
     <string name="engine_toast_orig">Đã bật bản gốc Chưa tối ưu — mở app để so sánh</string>
@@ -1631,7 +2026,7 @@ LOCALES = {
     <string name="engine_mode_title">Режим движка</string>
     <string name="engine_mode_orig">Без оптимизации</string>
     <string name="engine_mode_opt">Оптимизировано</string>
-    <string name="engine_mode_desc_opt">Активно: Smooth Engine (ADPF, 5-fetch шейдер, приоритет CPU -8/0, адаптивные Гц/LTPO, чёткая строка состояния). Применится при следующем открытии.</string>
+    <string name="engine_mode_desc_opt">Активно: Ultra Smooth v2.0 (однопроходный аналитический шейдер, обрезка HWC, послотовый ADPF + RenderThread, пул шейдеров, GPU-проба 16×16, чёткая строка состояния). Применится при следующем открытии.</string>
     <string name="engine_mode_desc_orig">Активно: оригинал 1.8 без оптимизации (13-fetch шейдер, без ADPF, фикс. 18 мс lookahead, приоритет -4). Откройте приложение для сравнения.</string>
     <string name="engine_toast_opt">Включён режим «Оптимизировано» — откройте приложение</string>
     <string name="engine_toast_orig">Включён оригинал «Без оптимизации» — откройте приложение</string>
@@ -1703,7 +2098,7 @@ LOCALES = {
     <string name="engine_mode_title">引擎模式</string>
     <string name="engine_mode_orig">未优化（原版）</string>
     <string name="engine_mode_opt">已优化</string>
-    <string name="engine_mode_desc_opt">当前：已优化丝滑引擎（ADPF 提频、5 采样着色器、-8/0 线程优先级、自适应刷新率与清晰状态栏交接）。下次打开应用立即生效。</string>
+    <string name="engine_mode_desc_opt">当前：Ultra Smooth 2.0 引擎（单遍解析着色器、HWC 紧致裁剪、按帧 ADPF + RenderThread、着色器池复用、16×16 GPU 探测与清晰状态栏交接）。下次打开应用立即生效。</string>
     <string name="engine_mode_desc_orig">当前：原版 1.8 未优化引擎（13 采样循环着色器、无 ADPF、固定 18 ms 前瞻、-4 优先级、全程覆盖层）。下次打开应用可直接对比。</string>
     <string name="engine_toast_opt">已切换至「已优化」模式 — 打开应用即可体验</string>
     <string name="engine_toast_orig">已切换至「未优化（原版）」— 打开应用即可对比</string>
@@ -1775,7 +2170,7 @@ LOCALES = {
     <string name="engine_mode_title">引擎模式</string>
     <string name="engine_mode_orig">未最佳化（原版）</string>
     <string name="engine_mode_opt">已最佳化</string>
-    <string name="engine_mode_desc_opt">目前：已最佳化絲滑引擎（ADPF 提頻、5 取樣著色器、-8/0 執行緒優先級、自適應更新率與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
+    <string name="engine_mode_desc_opt">目前：Ultra Smooth 2.0 引擎（單遍解析著色器、HWC 緊緻裁剪、按幀 ADPF + RenderThread、著色器池複用、16×16 GPU 探測與清晰狀態列交接）。下次開啟應用程式立即生效。</string>
     <string name="engine_mode_desc_orig">目前：原版 1.8 未最佳化引擎（13 取樣迴圈著色器、無 ADPF、固定 18 ms 前瞻、-4 優先級、全程覆蓋層）。下次開啟應用程式可直接對比。</string>
     <string name="engine_toast_opt">已切換至「已最佳化」模式 — 開啟應用程式即可體驗</string>
     <string name="engine_toast_orig">已切換至「未最佳化（原版）」— 開啟應用程式即可對比</string>
@@ -1855,8 +2250,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "1.9.0-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "10900").strip()
+app_version = os.environ.get("APP_VERSION", "2.0.0-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20000").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

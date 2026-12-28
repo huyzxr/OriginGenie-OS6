@@ -8,6 +8,10 @@ public final class VerifyPerfTest {
 
     public static void main(String[] args) {
         testShaderStructure();
+        testAnalyticSdfParity();
+        testCubicBoundsExact();
+        testPerSlotAdpfAndCrop();
+        testMethodHandleProgress();
         testShouldRecapture();
         testOpeningHandoffFlatCheck();
         testEngineModeAbToggle();
@@ -45,6 +49,46 @@ public final class VerifyPerfTest {
         }
         // Must remain lean (no unrolled 4-iteration loop / 13-fetch Mali register-spill bloat)
         check(!s.contains("for (int i = 0; i < 4; i++)"), "Bloated 4-iter loop must not exist");
+        verifyBalanced(s, "SHADER");
+
+        // Verify v2.0 Single-Pass Analytic AA shader
+        String sa = GeniePerf.SHADER_ANALYTIC;
+        String[] reqAnalytic = {
+                "uniform shader page;",
+                "uniform float2 size;",
+                "uniform float4 geom;",
+                "uniform float4 rad;",
+                "uniform float4 sq;",
+                "uniform float4 left;",
+                "uniform float4 right;",
+                "if (cov <= 0.0) return half4(0.0);",
+                "inversesqrt(1.0 + dlDy * dlDy)",
+                "return col * half(cov);"
+        };
+        for (String token : reqAnalytic) {
+            check(sa.contains(token), "Missing analytic shader token: " + token);
+        }
+        verifyBalanced(sa, "SHADER_ANALYTIC");
+
+        // Verify v2.0 Single-Pass Analytic + FlyingIcon composite shader
+        String si = GeniePerf.SHADER_ANALYTIC_ICON;
+        String[] reqIcon = {
+                "uniform shader page;",
+                "uniform shader icon;",
+                "uniform float4 iconBg;",
+                "uniform float2 iconFlags;",
+                "if (cov <= 0.0) return half4(0.0);",
+                "if (iconFlags.y > 0.0 && iconBg.a < 0.999)",
+                "icon.eval(p) * half(iconFlags.x)",
+                "return outCol * half(cov);"
+        };
+        for (String token : reqIcon) {
+            check(si.contains(token), "Missing analytic icon shader token: " + token);
+        }
+        verifyBalanced(si, "SHADER_ANALYTIC_ICON");
+    }
+
+    private static void verifyBalanced(String s, String name) {
         int braces = 0, parens = 0;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -52,9 +96,159 @@ public final class VerifyPerfTest {
             else if (c == '}') braces--;
             else if (c == '(') parens++;
             else if (c == ')') parens--;
-            check(braces >= 0 && parens >= 0, "Unbalanced delimiter in shader");
+            check(braces >= 0 && parens >= 0, "Unbalanced delimiter in " + name);
         }
-        check(braces == 0 && parens == 0, "Unclosed delimiter in shader");
+        check(braces == 0 && parens == 0, "Unclosed delimiter in " + name);
+    }
+
+    private static void testAnalyticSdfParity() {
+        // 1. Curved Genie funnel silhouette with rounded corners
+        float top = 200.0f, bottom = 2200.0f, radius = 96.0f;
+        float[] left = {80.0f, 180.0f, -120.0f, 40.0f};
+        float[] right = {1180.0f, -160.0f, 110.0f, -35.0f};
+        float h = bottom - top;
+        float topW = GeniePerf.evalCubic(right, 0.0f) - GeniePerf.evalCubic(left, 0.0f);
+        float botW = GeniePerf.evalCubic(right, 1.0f) - GeniePerf.evalCubic(left, 1.0f);
+        float topR = Math.min(radius, Math.min(topW, h) * 0.5f);
+        float botR = Math.min(radius, Math.min(botW, h) * 0.5f);
+
+        // Every vertex of buildOutline's top & bottom quarter-circle arcs must lie on SDF zero contour!
+        for (int i = 0; i <= 12; i++) {
+            double a = (i * Math.PI * 0.5d) / 12.0d;
+            float yTop = top + (float) (1.0d - Math.cos(a)) * topR;
+            float insetTop = topR * (float) (1.0d - Math.sin(a));
+            float qTop = (yTop - top) / h;
+            float xTopL = GeniePerf.evalCubic(left, qTop) + insetTop;
+            float xTopR = GeniePerf.evalCubic(right, qTop) - insetTop;
+            approx(GeniePerf.evalAnalyticSd(xTopL, yTop, top, bottom, radius, left, right),
+                    0.0, 0.01, "top-left arc parity i=" + i);
+            approx(GeniePerf.evalAnalyticSd(xTopR, yTop, top, bottom, radius, left, right),
+                    0.0, 0.01, "top-right arc parity i=" + i);
+
+            float yBot = bottom - (float) (1.0d - Math.cos(a)) * botR;
+            float insetBot = botR * (float) (1.0d - Math.sin(a));
+            float qBot = (yBot - top) / h;
+            float xBotL = GeniePerf.evalCubic(left, qBot) + insetBot;
+            float xBotR = GeniePerf.evalCubic(right, qBot) - insetBot;
+            approx(GeniePerf.evalAnalyticSd(xBotL, yBot, top, bottom, radius, left, right),
+                    0.0, 0.01, "bot-left arc parity i=" + i);
+            approx(GeniePerf.evalAnalyticSd(xBotR, yBot, top, bottom, radius, left, right),
+                    0.0, 0.01, "bot-right arc parity i=" + i);
+        }
+
+        // Middle curved edges must lie on SDF zero contour; +/- 2px must be strictly inside/outside
+        for (int i = 13; i < 36; i++) {
+            float y = top + topR + ((h - topR - botR) * (i - 12)) / 24.0f;
+            float q = (y - top) / h;
+            float xl = GeniePerf.evalCubic(left, q);
+            float xr = GeniePerf.evalCubic(right, q);
+            approx(GeniePerf.evalAnalyticSd(xl, y, top, bottom, radius, left, right),
+                    0.0, 0.005, "mid-left edge parity i=" + i);
+            approx(GeniePerf.evalAnalyticSd(xr, y, top, bottom, radius, left, right),
+                    0.0, 0.005, "mid-right edge parity i=" + i);
+            check(GeniePerf.evalAnalyticSd(xl + 2.0f, y, top, bottom, radius, left, right) > 0.5f,
+                    "2px inside left must be solid");
+            check(GeniePerf.evalAnalyticSd(xl - 2.0f, y, top, bottom, radius, left, right) < -0.5f,
+                    "2px outside left must discard");
+        }
+
+        // 2. Sharp-corner edge case (radius == 0): top/bottom edges must still anti-alias cleanly
+        float[] flatL = {100.0f, 0.0f, 0.0f, 0.0f};
+        float[] flatR = {500.0f, 0.0f, 0.0f, 0.0f};
+        approx(GeniePerf.evalAnalyticSd(300.0f, 100.25f, 100.0f, 600.0f, 0.0f, flatL, flatR),
+                0.25, 0.001, "sharp top edge inside 0.25px");
+        approx(GeniePerf.evalAnalyticSd(300.0f, 99.75f, 100.0f, 600.0f, 0.0f, flatL, flatR),
+                -0.25, 0.001, "sharp top edge outside 0.25px");
+        approx(GeniePerf.evalAnalyticSd(300.0f, 599.75f, 100.0f, 600.0f, 0.0f, flatL, flatR),
+                0.25, 0.001, "sharp bottom edge inside 0.25px");
+        approx(GeniePerf.evalAnalyticSd(300.0f, 600.25f, 100.0f, 600.0f, 0.0f, flatL, flatR),
+                -0.25, 0.001, "sharp bottom edge outside 0.25px");
+    }
+
+    private static void testCubicBoundsExact() {
+        // S-curve with BOTH an interior minimum and an interior maximum inside (0, 1)
+        float[][] polys = {
+                {100.0f, -300.0f, 900.0f, -650.0f},
+                {500.0f, 400.0f, -1200.0f, 800.0f},
+                {200.0f, -100.0f, 100.0f, 0.0f},    // quadratic (a == 0)
+                {300.0f, 50.0f, 0.0f, 0.0f},        // linear
+                {420.0f, 0.0f, 0.0f, 0.0f}          // constant
+        };
+        for (float[] p : polys) {
+            float refMin = Float.POSITIVE_INFINITY;
+            float refMax = Float.NEGATIVE_INFINITY;
+            for (int k = 0; k <= 10000; k++) {
+                float q = k / 10000.0f;
+                float v = GeniePerf.evalCubic(p, q);
+                if (v < refMin) refMin = v;
+                if (v > refMax) refMax = v;
+            }
+            approx(GeniePerf.cubicMin(p), refMin, 1e-3, "cubicMin exact");
+            approx(GeniePerf.cubicMax(p), refMax, 1e-3, "cubicMax exact");
+        }
+    }
+
+    private static void testPerSlotAdpfAndCrop() {
+        GeniePerf.setOptimized(true);
+        Object slot1 = new Object();
+        Object slot2 = new Object();
+
+        // Interleaved 2-frame pipeline: slot1 submits at t=10ms, slot2 submits at t=16ms,
+        // slot1 finishes at t=17.5ms (true duration=7.5ms), slot2 finishes at t=24ms (true=8.0ms)
+        GeniePerf.markFrameSubmitAt(slot1, 10_000_000L);
+        GeniePerf.markFrameSubmitAt(slot2, 16_000_000L);
+        check(GeniePerf.consumeSlotDurationAt(slot1, 17_500_000L) == 7_500_000L,
+                "slot1 true duration must not be clobbered by slot2 submit");
+        check(GeniePerf.consumeSlotDurationAt(slot2, 24_000_000L) == 8_000_000L,
+                "slot2 true duration preserved");
+        check(GeniePerf.consumeSlotDurationAt(slot1, 30_000_000L) == -1L,
+                "consumed slot timestamp resets cleanly");
+
+        // Tight per-slot crop isolation across 2 in-flight frames
+        GeniePerf.beginSlotRecord(slot1);
+        GeniePerf.recordCurrentSlotCrop(true, 100, 200, 400, 600);
+        GeniePerf.endSlotRecord();
+
+        GeniePerf.beginSlotRecord(slot2);
+        GeniePerf.recordCurrentSlotCrop(true, 50, 80, 900, 1800);
+        GeniePerf.endSlotRecord();
+
+        // Slot1 & Slot2 must NOT overwrite each other's crop rects
+        int[] c1 = GeniePerf.peekSlotCropBoundsForTest(slot1);
+        int[] c2 = GeniePerf.peekSlotCropBoundsForTest(slot2);
+        check(c1 != null && c1[0] == 100 && c1[1] == 200 && c1[2] == 400 && c1[3] == 600,
+                "slot1 crop isolated");
+        check(c2 != null && c2[0] == 50 && c2[1] == 80 && c2[2] == 900 && c2[3] == 1800,
+                "slot2 crop isolated");
+
+        GeniePerf.forgetSlot(slot1);
+        GeniePerf.forgetSlot(slot2);
+        check(GeniePerf.peekSlotCropBoundsForTest(slot1) == null, "forgotten slot cleaned up");
+
+        // Adaptive FramePool spare cap on invalid release fences
+        GeniePerf.resetAdaptivePoolForTest();
+        check(GeniePerf.poolMaxSpare() == 3, "default optimized spare cap is 3");
+        GeniePerf.markInvalidReleaseFence();
+        check(GeniePerf.poolMaxSpare() == 5, "adapts to 5 slots when invalid release fence seen");
+        GeniePerf.resetAdaptivePoolForTest();
+    }
+
+    public static float fakeGetProgress(int handle) {
+        return handle * 0.01f;
+    }
+
+    private static void testMethodHandleProgress() {
+        try {
+            java.lang.reflect.Method m = VerifyPerfTest.class.getMethod("fakeGetProgress", int.class);
+            GeniePerf.setOptimized(true);
+            approx(GeniePerf.invokeProgress(m, 42), 0.42f, 1e-6, "MethodHandle first invoke");
+            approx(GeniePerf.invokeProgress(m, 99), 0.99f, 1e-6, "MethodHandle cached invoke");
+            GeniePerf.setOptimized(false);
+            approx(GeniePerf.invokeProgress(m, 75), 0.75f, 1e-6, "Reflection fallback invoke");
+            GeniePerf.setOptimized(true);
+        } catch (Throwable t) {
+            throw new AssertionError("invokeProgress failed", t);
+        }
     }
 
     private static void testShouldRecapture() {
@@ -130,8 +324,9 @@ public final class VerifyPerfTest {
 
         // Switch back to Optimized mode
         GeniePerf.setOptimized(true);
+        GeniePerf.resetAdaptivePoolForTest();
         check(GeniePerf.isOptimized(), "optimized flag restored");
-        check(GeniePerf.activeShaderSource().equals(GeniePerf.SHADER), "optimized 5-fetch shader selected");
+        check(GeniePerf.activeShaderSource().equals(GeniePerf.SHADER_ANALYTIC), "optimized single-pass analytic shader selected");
         check(GeniePerf.maxInFlightFrames() == 2, "optimized 2-frame GPU cap");
         check(GeniePerf.poolMaxSpare() == 3, "optimized 3 spare slots");
         check(GeniePerf.poolKeepMs() == 15_000L, "optimized 15s pool keep");
