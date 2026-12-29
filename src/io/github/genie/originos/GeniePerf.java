@@ -1862,6 +1862,25 @@ public final class GeniePerf {
         }
     }
 
+    /** Returns true if a workspace scroll offset is finite and at least 1 px in either axis. */
+    public static boolean isShiftedOffset(float x, float y) {
+        return (Float.isFinite(x) && Math.abs(x) >= 1.0f)
+                || (Float.isFinite(y) && Math.abs(y) >= 1.0f);
+    }
+
+    /**
+     * Translates the Genie overlay in lockstep with horizontal workspace scrolling without
+     * hard-hiding the closing animation (prevents premature vanish on light home swipes).
+     */
+    public static void applyShift(SurfaceControl overlay, float x, float y) {
+        if (overlay == null || !Float.isFinite(x) || !Float.isFinite(y)) return;
+        try {
+            if (!overlay.isValid()) return;
+            applyAndClose(new SurfaceControl.Transaction().setPosition(overlay, x, y));
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
      * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
      * - Original 1.8 mode (!optimized): exact upstream rule `recapture || (opening && ticks % 4 == 0)`.

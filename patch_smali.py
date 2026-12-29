@@ -1840,6 +1840,228 @@ gs_settle_method = """
 """
 gs_src = gs_src + gs_settle_method
 
+# 1h-8. GenieSession.shift() & yieldToPage(): keep closing Genie animation visible while
+#       translating overlay in lockstep with horizontal workspace scroll (fixes closing animation
+#       vanishing immediately on OriginOS 5/6/7 even on a light sideways swipe that bounces back).
+gs_yield_old = """.method private final yieldToPage()V
+    .locals 5
+
+    .line 344
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    .line 345
+    :try_start_0
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    if-nez v1, :cond_1
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+
+    if-nez v1, :cond_1
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    if-nez v1, :cond_1
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->shifted:Z
+
+    if-eqz v1, :cond_1
+
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v1}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v1
+
+    if-nez v1, :cond_1
+
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v1}, Lio/github/genie/originos/WindowMotion;->getOpenness()F
+
+    move-result v1
+
+    const v2, 0x3d75c28f    # 0.06f
+
+    cmpl-float v1, v1, v2
+
+    if-lez v1, :cond_0
+
+    goto :goto_0
+
+    :cond_0
+    const/4 v1, 0x1
+
+    .line 346
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    .line 347
+    new-instance v2, Landroid/view/SurfaceControl$Transaction;
+
+    invoke-direct {v2}, Landroid/view/SurfaceControl$Transaction;-><init>()V
+
+    iget-object v3, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    const/4 v4, 0x0
+
+    invoke-virtual {v2, v3, v4}, Landroid/view/SurfaceControl$Transaction;->setAlpha(Landroid/view/SurfaceControl;F)Landroid/view/SurfaceControl$Transaction;
+
+    move-result-object v2
+
+    invoke-static {v2}, Lio/github/genie/originos/GeniePerf;->applyAndClose(Landroid/view/SurfaceControl$Transaction;)V
+
+    .line 348
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    .line 349
+    :cond_1
+    :goto_0
+    sget-object p0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 344
+    monitor-exit v0
+
+    return-void
+
+    :catchall_0
+    move-exception p0
+
+    monitor-exit v0
+
+    throw p0
+.end method"""
+gs_yield_new = """.method private final yieldToPage()V
+    .locals 0
+
+    return-void
+.end method"""
+assert gs_src.count(gs_yield_old) == 1, "GenieSession.yieldToPage anchor not uniquely found"
+gs_src = gs_src.replace(gs_yield_old, gs_yield_new, 1)
+
+gs_shift_old = """.method public final shift(FF)V
+    .locals 3
+
+    .line 337
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    .line 338
+    :try_start_0
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    if-nez v1, :cond_2
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+
+    if-eqz v1, :cond_0
+
+    goto :goto_1
+
+    :cond_0
+    const/4 v1, 0x0
+
+    cmpg-float v2, p1, v1
+
+    if-nez v2, :cond_1
+
+    cmpg-float v1, p2, v1
+
+    if-nez v1, :cond_1
+
+    const/4 v1, 0x0
+
+    goto :goto_0
+
+    :cond_1
+    const/4 v1, 0x1
+
+    .line 339
+    :goto_0
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->shifted:Z
+
+    .line 340
+    new-instance v1, Landroid/view/SurfaceControl$Transaction;
+
+    invoke-direct {v1}, Landroid/view/SurfaceControl$Transaction;-><init>()V
+
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    invoke-virtual {v1, v2, p1, p2}, Landroid/view/SurfaceControl$Transaction;->setPosition(Landroid/view/SurfaceControl;FF)Landroid/view/SurfaceControl$Transaction;
+
+    move-result-object p1
+
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->applyAndClose(Landroid/view/SurfaceControl$Transaction;)V
+
+    .line 341
+    invoke-direct {p0}, Lio/github/genie/originos/GenieSession;->yieldToPage()V
+
+    .line 342
+    :cond_2
+    :goto_1
+    sget-object p0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 337
+    monitor-exit v0
+
+    return-void
+
+    :catchall_0
+    move-exception p0
+
+    monitor-exit v0
+
+    throw p0
+.end method"""
+gs_shift_new = """.method public final shift(FF)V
+    .locals 2
+
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    :try_start_0
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->ended:Z
+
+    if-nez v1, :cond_0
+
+    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession;->stock:Z
+
+    if-nez v1, :cond_0
+
+    invoke-static {p1, p2}, Lio/github/genie/originos/GeniePerf;->isShiftedOffset(FF)Z
+
+    move-result v1
+
+    iput-boolean v1, p0, Lio/github/genie/originos/GenieSession;->shifted:Z
+
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    invoke-static {v1, p1, p2}, Lio/github/genie/originos/GeniePerf;->applyShift(Landroid/view/SurfaceControl;FF)V
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    :cond_0
+    monitor-exit v0
+
+    return-void
+
+    :catchall_0
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
+.end method"""
+assert gs_src.count(gs_shift_old) == 1, "GenieSession.shift anchor not uniquely found"
+gs_src = gs_src.replace(gs_shift_old, gs_shift_new, 1)
+
 gs_path.write_text(gs_src, encoding="utf-8")
 
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
@@ -2320,8 +2542,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.2.2-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20202").strip()
+app_version = os.environ.get("APP_VERSION", "2.2.3-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20203").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

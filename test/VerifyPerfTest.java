@@ -24,6 +24,7 @@ public final class VerifyPerfTest {
         testAuthorVersion();
         testInAppUpdater();
         testSplashScreenToggle();
+        testWorkspaceShiftFix();
         System.out.println("ALL_PERF_TESTS_PASSED");
     }
 
@@ -540,6 +541,26 @@ public final class VerifyPerfTest {
                 SplashScreenToggle.buildSettingsPutCommand(0)), "off shell cmd exact");
         check("settings put system splash_screen_use_legacy_v2 1".equals(
                 SplashScreenToggle.buildSettingsPutCommand(1)), "on shell cmd exact");
+    }
+
+    private static void testWorkspaceShiftFix() {
+        for (boolean opt : new boolean[]{true, false}) {
+            GeniePerf.setOptimized(opt);
+            check(!GeniePerf.isShiftedOffset(0.0f, 0.0f), "zero offset not shifted");
+            check(!GeniePerf.isShiftedOffset(0.4f, -0.4f), "sub-pixel noise ignored");
+            check(GeniePerf.isShiftedOffset(-1.0f, 0.0f), "1px horizontal swipe detected");
+            check(GeniePerf.isShiftedOffset(-120.0f, 0.0f), "light horizontal swipe detected");
+            check(GeniePerf.isShiftedOffset(0.0f, 2.5f), "vertical offset detected");
+            check(!GeniePerf.isShiftedOffset(Float.NaN, 0.0f), "NaN x rejected");
+            check(!GeniePerf.isShiftedOffset(0.0f, Float.NaN), "NaN y rejected");
+            check(!GeniePerf.isShiftedOffset(Float.POSITIVE_INFINITY, 0.0f), "Inf x rejected");
+            check(!GeniePerf.isShiftedOffset(0.0f, Float.NEGATIVE_INFINITY), "Inf y rejected");
+            // Safe no-ops on null overlay or non-finite coordinates
+            GeniePerf.applyShift(null, -120.0f, 0.0f);
+            GeniePerf.applyShift(null, Float.NaN, 0.0f);
+            GeniePerf.applyShift(null, Float.POSITIVE_INFINITY, 0.0f);
+        }
+        GeniePerf.setOptimized(true);
     }
 
     private static void check(boolean cond, String msg) {
