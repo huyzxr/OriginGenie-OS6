@@ -25,6 +25,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.SurfaceControl;
+import android.view.WindowManager;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -596,17 +597,11 @@ public final class GeniePerf {
     }
 
     /**
-     * Computes the overlay HardwareBuffer dimension matching CAPTURE_SCALE (0.75x) in Optimized
-     * mode for >720p displays (even-aligned for GPU UBWC/tile efficiency, cutting GPU shading,
-     * framebuffer bandwidth, and VRAM by ~44% while HWC upscales to native display resolution at
-     * zero GPU cost). Original 1.8 mode keeps 1.0x native dimensions.
+     * The overlay has the display's size in both modes, as in the original 1.8. GenieGl draws it
+     * without the launcher's RenderThread, so there is no need to shrink it to 0.75x any more.
      */
     public static int overlayDimension(int displayDim) {
-        if (!optimized || displayDim <= MIN_SCALED_OVERLAY_DIM) {
-            return displayDim;
-        }
-        int scaled = Math.round(displayDim * OVERLAY_SCALE) & ~1;
-        return Math.max(2, Math.min(displayDim, scaled));
+        return displayDim;
     }
 
     /** GPU in-flight frame cap: 2 in Optimized mode, 5 (unlimited) in Original 1.8 mode. */
@@ -682,6 +677,12 @@ public final class GeniePerf {
     public static void init(Context context) {
         if (context != null) {
             try {
+                Rect bounds = context.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+                displayWidth = bounds.width();
+                displayHeight = bounds.height();
+            } catch (Throwable ignored) {
+            }
+            try {
                 Context app = context.getApplicationContext();
                 if (app == null) app = context;
                 PerformanceHintManager mgr = app.getSystemService(PerformanceHintManager.class);
@@ -694,6 +695,30 @@ public final class GeniePerf {
         schedulePrewarm();
     }
 
+    private static volatile int displayWidth;
+    private static volatile int displayHeight;
+
+    /** Starts the genie and presenter threads of GenieSession early and has GenieGl get ready on them. */
+    private static void warmOwnRenderer() {
+        try {
+            Class<?> session = Class.forName(
+                    "io.github.genie.originos.GenieSession", true, GeniePerf.class.getClassLoader());
+            GenieGl.warm(sessionHandler(session, "render$delegate"), sessionHandler(session, "presenter$delegate"),
+                    overlayDimension(displayWidth), overlayDimension(displayHeight));
+        } catch (Throwable t) {
+            Log.INSTANCE.e("Own renderer could not be warmed up", t);
+        }
+    }
+
+    private static Handler sessionHandler(Class<?> session, String name) throws Exception {
+        Field field = session.getDeclaredField(name);
+        field.setAccessible(true);
+        Object lazy = field.get(null);
+        Method value = lazy.getClass().getMethod("getValue");
+        value.setAccessible(true);
+        return (Handler) value.invoke(lazy);
+    }
+
     private static void schedulePrewarm() {
         if (!PREWARM_SCHEDULED.compareAndSet(false, true)) return;
         try {
@@ -704,6 +729,7 @@ public final class GeniePerf {
                     if (optimized) {
                         prewarmShaderPipeline();
                         findRenderThreadTid();
+                        warmOwnRenderer();
                     }
                 } catch (Throwable ignored) {
                 }
@@ -896,6 +922,7 @@ public final class GeniePerf {
         if (isRender) {
             renderTid = tid;
             renderHandler = h;
+            GenieGl.prepare(h);
         } else {
             presenterTid = tid;
         }
@@ -1073,6 +1100,16 @@ public final class GeniePerf {
         long clamped = clampWorkDuration(elapsed);
         try {
             sess.reportActualWorkDuration(clamped);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Reports the duration of a picture drawn by GenieGl to ADPF. */
+    static void reportWork(long elapsed) {
+        PerformanceHintManager.Session sess = adpfSession;
+        if (!optimized || sess == null || elapsed <= 0L) return;
+        try {
+            sess.reportActualWorkDuration(clampWorkDuration(elapsed));
         } catch (Throwable ignored) {
         }
     }
@@ -1555,6 +1592,9 @@ public final class GeniePerf {
             float opacity,
             float cover,
             float iconSize) {
+        if (GenieGl.record(sheet, geometry, pageShader, icon, opacity, cover, iconSize)) {
+            return;
+        }
         float top = sheet.getTop();
         float bottom = sheet.getBottom();
         float[] left = sheet.getLeft();
@@ -2283,29 +2323,12 @@ public final class GeniePerf {
     }
 
     /**
-     * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
-     * - Original 1.8 mode (!optimized): exact upstream rule `recapture || (opening && ticks % 4 == 0)`.
-     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; refresh-rate-aware
-     *   ~90 ms cadence while opening & seen; zero extra captures while closing & seen.
+     * Whether GenieSession captures the app again on this tick: the rule of the original 1.8 in both
+     * modes, so that the app keeps moving inside the effect while it opens.
      */
     public static boolean shouldRecapture(
             boolean recapture, boolean opening, boolean seen, int ticks, float openness) {
-        if (!optimized) {
-            return recapture || (opening && (ticks % 4) == 0);
-        }
-        if (seen) {
-            if (recapture) return true;
-            if (!opening) return false;
-            int stride = openingRecaptureStride(adpfTargetNanos);
-            return ticks > 0 && (ticks % stride) == 0;
-        }
-        if (!opening) {
-            return recapture && (ticks <= 1 || (ticks % 4) == 0);
-        }
-        if (ticks <= 1) {
-            return true;
-        }
-        return (ticks % 4) == 0;
+        return recapture || (opening && (ticks % 4) == 0);
     }
 
     /**

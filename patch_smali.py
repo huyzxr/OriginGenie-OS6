@@ -3014,6 +3014,97 @@ extra_pub = """    <public type="string" name="force_stop_launcher" id="0x7f0400
 assert "</resources>" in pub
 public_path.write_text(pub.replace("</resources>", extra_pub, 1), encoding="utf-8")
 
+# 1i. GenieGl: the genie draws with a context of its own instead of the launcher's RenderThread.
+#     Every hook falls through to the code above when GenieGl declines or has failed.
+def patch_once(name, old, new):
+    path = apk_dir / "smali/io/github/genie/originos" / name
+    src = path.read_text(encoding="utf-8")
+    assert src.count(old) == 1, f"{name}: GenieGl anchor not uniquely found: {old[:60]!r}"
+    path.write_text(src.replace(old, new, 1), encoding="utf-8")
+
+
+def patch_method_start(name, signature, code):
+    path = apk_dir / "smali/io/github/genie/originos" / name
+    src = path.read_text(encoding="utf-8")
+    pattern = re.compile(r"(^\.method [^\n]*" + re.escape(signature) + r"\n(?:.*\n)*?    \.(?:locals|registers) \d+\n)",
+                         flags=re.MULTILINE)
+    assert len(pattern.findall(src)) == 1, f"{name}: method {signature} not uniquely found"
+    path.write_text(pattern.sub(lambda m: m.group(1) + code, src, count=1), encoding="utf-8")
+
+
+patch_method_start(
+    "FramePool.smali",
+    " draw(Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function1;)Z",
+    """
+    invoke-static {p0, p1, p2, p3, p4}, Lio/github/genie/originos/GenieGl;->drawPool(Ljava/lang/Object;Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function1;)I
+
+    move-result v0
+
+    if-ltz v0, :cond_genie_hwui
+
+    return v0
+
+    :cond_genie_hwui
+""",
+)
+patch_method_start(
+    "FramePool.smali",
+    " close()V",
+    """
+    invoke-static {p0}, Lio/github/genie/originos/GenieGl;->poolClosed(Ljava/lang/Object;)V
+""",
+)
+# Right after the constructor, the one place where p1 still holds the bitmap (shaderFor reuses it later)
+patch_once(
+    "GenieSession.smali",
+    """    invoke-direct {v0, p1, v1, v2}, Landroid/graphics/BitmapShader;-><init>(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V
+""",
+    """    invoke-direct {v0, p1, v1, v2}, Landroid/graphics/BitmapShader;-><init>(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V
+
+    invoke-static {v0, p1}, Lio/github/genie/originos/GenieGl;->noteShader(Landroid/graphics/BitmapShader;Landroid/graphics/Bitmap;)V
+""",
+)
+patch_once(
+    "FlyingIcon.smali",
+    """.method public final getBackground$genie()I""",
+    """.method public final getPicture$genie()Landroid/graphics/Bitmap;
+    .locals 1
+
+    iget-object v0, p0, Lio/github/genie/originos/FlyingIcon;->picture:Landroid/graphics/Bitmap;
+
+    return-object v0
+.end method
+
+.method public final getBackground$genie()I""",
+)
+
+# 1j. GenieSession.vanish(): a held animation that had to go back to the stock one has already released
+#     its overlay when the next animation takes over. end() checks that, vanish() did not, and the
+#     exception on the presenter thread took the launcher down.
+patch_once(
+    "GenieSession.smali",
+    """    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p1, v1, v2}, Landroid/view/SurfaceControl$Transaction;->reparent(Landroid/view/SurfaceControl;Landroid/view/SurfaceControl;)Landroid/view/SurfaceControl$Transaction;
+""",
+    """    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    invoke-virtual {v1}, Landroid/view/SurfaceControl;->isValid()Z
+
+    move-result v2
+
+    if-eqz v2, :genie_overlay_gone
+
+    const/4 v2, 0x0
+
+    invoke-virtual {p1, v1, v2}, Landroid/view/SurfaceControl$Transaction;->reparent(Landroid/view/SurfaceControl;Landroid/view/SurfaceControl;)Landroid/view/SurfaceControl$Transaction;
+
+    :genie_overlay_gone
+""",
+)
+
 # 2b. Debian aapt2 2.19 requires @color reference instead of raw hex on android:windowBackground
 for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     style_file = apk_dir / "res" / sub / "styles.xml"
@@ -3030,8 +3121,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.2.5-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20205").strip()
+app_version = os.environ.get("APP_VERSION", "2.3.0-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20300").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)
