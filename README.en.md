@@ -50,7 +50,7 @@ China ROMs ship `com.bbk.launcher2` while **Global OriginOS 6** ships **`com.and
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-2.3.1-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+1. Download **`OriginGenie-2.3.4-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
 2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Home Screen** (China ROM: `com.bbk.launcher2` · Global ROM: `com.android.launcher3` — both are pre-listed in recommended scope).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
@@ -62,7 +62,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-2.3.1-OS5-6-7.apk
+# Output: dist/OriginGenie-2.3.4-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits

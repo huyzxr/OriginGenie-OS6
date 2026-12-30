@@ -20,12 +20,18 @@ import android.hardware.HardwareBuffer;
 import android.hardware.SyncFence;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.PerformanceHintManager;
 import android.os.Process;
 import android.os.SystemClock;
+import android.view.AttachedSurfaceControl;
 import android.view.Choreographer;
 import android.view.SurfaceControl;
+import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inspector.WindowInspector;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -2304,14 +2310,136 @@ public final class GeniePerf {
     /**
      * Translates the Genie overlay in lockstep with horizontal workspace scrolling without
      * hard-hiding the closing animation (prevents premature vanish on light home swipes).
+     *
+     * <p>The launcher reports the offset on its main thread while it draws the scrolled page. A
+     * transaction applied on its own reaches the screen a frame or two before that page, and waits
+     * behind the genie's buffers queued by this process: the genie jerks against the icons. Handed to
+     * the launcher's window it goes out with the very frame that shows the page.
      */
     public static void applyShift(SurfaceControl overlay, float x, float y) {
         if (overlay == null || !Float.isFinite(x) || !Float.isFinite(y)) return;
         try {
             if (!overlay.isValid()) return;
-            applyAndClose(new SurfaceControl.Transaction().setPosition(overlay, x, y));
+            SurfaceControl.Transaction tx = new SurfaceControl.Transaction().setPosition(overlay, x, y);
+            if (!applyWithLauncherFrame(tx)) applyAndClose(tx);
+            shiftX = x;
+            shiftY = y;
+            if (x != 0f || y != 0f) shiftedOverlay = overlay;
         } catch (Throwable ignored) {
         }
+    }
+
+    /** The overlay that has left its place to follow the page, and the last offset it was given. */
+    private static volatile SurfaceControl shiftedOverlay;
+    private static float shiftX;
+    private static float shiftY;
+
+    /**
+     * Keeps the finished icon on its page while the closing picture is still up.
+     *
+     * <p>When a close ends, the launcher stops reporting offsets, but the overlay with the icon stays
+     * for another moment until the real icon has taken over. A page still moving under the finger
+     * left it standing, and the icon jerked sideways. For that moment the overlay follows the cell
+     * that holds the real icon.
+     */
+    public static void followIcon(Object icon, SurfaceControl overlay) {
+        if (icon == null || overlay == null || overlay != shiftedOverlay) return;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                Field field = icon.getClass().getDeclaredField("view");
+                field.setAccessible(true);
+                Object parent = ((View) field.get(icon)).getParent();
+                if (parent instanceof View && overlay.isValid()) follow((View) parent, overlay);
+            } catch (Throwable t) {
+                Log.INSTANCE.e("Finished icon does not follow the page", t);
+            }
+        });
+    }
+
+    private static boolean followLogged;
+
+    private static void follow(View cell, SurfaceControl overlay) {
+        float x = shiftX;
+        float y = shiftY;
+        int[] start = new int[2];
+        int[] now = new int[2];
+        cell.getLocationOnScreen(start);
+        ViewTreeObserver.OnPreDrawListener listener = new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                if (!overlay.isValid()) return true;
+                cell.getLocationOnScreen(now);
+                if (!followLogged && (now[0] != start[0] || now[1] != start[1])) {
+                    followLogged = true;
+                    Log.INSTANCE.i("Finished icon follows the moving page");
+                }
+                applyShift(overlay, x + now[0] - start[0], y + now[1] - start[1]);
+                return true;
+            }
+        };
+        cell.getViewTreeObserver().addOnPreDrawListener(listener);
+        cell.postDelayed(() -> cell.getViewTreeObserver().removeOnPreDrawListener(listener),
+                FOLLOW_MS);
+        cell.invalidate();
+    }
+
+    /** Longer than the 60 ms the overlay of a finished close stays up. */
+    private static final long FOLLOW_MS = 200L;
+
+    private static WeakReference<View> shiftWindow;
+    private static boolean shiftLogged;
+
+    /** Returns true when the launcher's window has taken the transaction for its next frame. */
+    private static boolean applyWithLauncherFrame(SurfaceControl.Transaction tx) {
+        try {
+            if (Looper.myLooper() != Looper.getMainLooper()) return false;
+            View window = launcherWindow();
+            if (window == null) return false;
+            AttachedSurfaceControl root = window.getRootSurfaceControl();
+            if (root == null || !root.applyTransactionOnDraw(tx)) return false;
+            // The offset may arrive without a redraw of its own; the transaction needs a frame
+            window.invalidate();
+            if (!shiftLogged) {
+                shiftLogged = true;
+                Log.INSTANCE.i("Sideways shift follows the launcher's frame");
+            }
+            return true;
+        } catch (Throwable t) {
+            if (!shiftLogged) {
+                shiftLogged = true;
+                Log.INSTANCE.e("Sideways shift applied on its own", t);
+            }
+            return false;
+        }
+    }
+
+    /** The launcher's home screen window: the largest visible application window of this process. */
+    private static View launcherWindow() {
+        View known = shiftWindow == null ? null : shiftWindow.get();
+        if (known != null && known.isAttachedToWindow() && known.getWindowVisibility() == View.VISIBLE) {
+            return known;
+        }
+        View best = null;
+        long area = 0L;
+        for (View root : WindowInspector.getGlobalWindowViews()) {
+            if (!root.isAttachedToWindow() || root.getWindowVisibility() != View.VISIBLE
+                    || !root.isHardwareAccelerated()) {
+                continue;
+            }
+            ViewGroup.LayoutParams params = root.getLayoutParams();
+            if (!(params instanceof WindowManager.LayoutParams)
+                    || ((WindowManager.LayoutParams) params).type
+                            != WindowManager.LayoutParams.TYPE_BASE_APPLICATION) {
+                continue;
+            }
+            long size = (long) root.getWidth() * root.getHeight();
+            if (size > area) {
+                area = size;
+                best = root;
+            }
+        }
+        shiftWindow = best == null ? null : new WeakReference<>(best);
+        return best;
     }
 
     /**

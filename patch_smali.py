@@ -3078,6 +3078,21 @@ patch_once(
 .method public final getBackground$genie()I""",
 )
 
+# 1i-2. GenieSession.end(): a close that finishes leaves the overlay with the icon up for 60 ms more,
+#     but the launcher no longer reports offsets. On a page still being dragged the icon stood still
+#     for that time and jerked sideways; followIcon keeps it on its page.
+patch_once(
+    "GenieSession.smali",
+    """    invoke-virtual {p1}, Lio/github/genie/originos/FlyingIcon;->retire()V
+""",
+    """    invoke-virtual {p1}, Lio/github/genie/originos/FlyingIcon;->retire()V
+
+    iget-object v4, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    invoke-static {p1, v4}, Lio/github/genie/originos/GeniePerf;->followIcon(Ljava/lang/Object;Landroid/view/SurfaceControl;)V
+""",
+)
+
 # 1j. GenieSession.vanish(): a held animation that had to go back to the stock one has already released
 #     its overlay when the next animation takes over. end() checks that, vanish() did not, and the
 #     exception on the presenter thread took the launcher down.
@@ -3121,8 +3136,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.3.1-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20301").strip()
+app_version = os.environ.get("APP_VERSION", "2.3.4-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20304").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

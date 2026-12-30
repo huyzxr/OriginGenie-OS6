@@ -50,7 +50,7 @@ ROM Nội địa dùng gói `com.bbk.launcher2`, trong khi **OriginOS 6 Quốc t
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-2.3.1-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-2.3.4-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **Màn hình chính hệ thống** (máy Nội địa: `com.bbk.launcher2` · máy Quốc tế: `com.android.launcher3` — cả 2 đều tự hiện sẵn trong phạm vi khuyến nghị).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -62,7 +62,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-2.3.1-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-2.3.4-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công
