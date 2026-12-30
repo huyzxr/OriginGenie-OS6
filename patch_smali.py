@@ -871,6 +871,14 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-static {v0, v6}, Lio/github/genie/originos/GeniePerf;->releasePresenterTx(Landroid/view/SurfaceControl$Transaction;Z)V
 
+    const/4 v2, 0x0
+
+    invoke-virtual {p2, v2}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V
+
+    iget-boolean v2, p0, Lio/github/genie/originos/FramePool;->closed:Z
+
+    if-eqz v2, :cond_ret
+
     iget-object v2, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
 
     new-instance v3, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;
@@ -879,6 +887,7 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-virtual {v2, v3}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
 
+    :cond_ret
     return-void
 
     :catchall_0
@@ -890,6 +899,12 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-static {v0, v3}, Lio/github/genie/originos/GeniePerf;->releasePresenterTx(Landroid/view/SurfaceControl$Transaction;Z)V
 
+    invoke-virtual {p2, v3}, Lio/github/genie/originos/FramePool$Slot;->setDrawing(Z)V
+
+    iget-boolean v3, p0, Lio/github/genie/originos/FramePool;->closed:Z
+
+    if-eqz v3, :cond_rethrow
+
     iget-object v3, p0, Lio/github/genie/originos/FramePool;->handler:Landroid/os/Handler;
 
     new-instance v4, Lio/github/genie/originos/FramePool$$ExternalSyntheticLambda5;
@@ -898,6 +913,7 @@ fp_draw_new = """.method private static final draw$lambda$1(Lio/github/genie/ori
 
     invoke-virtual {v3, v4}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
 
+    :cond_rethrow
     throw v2
 .end method"""
 fp_src, fp_n = fp_draw_old.subn(fp_draw_new, fp_src)
@@ -1031,16 +1047,87 @@ assert fp_src.count(fp_rec_old) == 1, "FramePool.draw record/submit anchor not u
 fp_src = fp_src.replace(fp_rec_old, fp_rec_new, 1)
 
 fp_rel_old = """    .line 112
-    invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z"""
+    invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z
+
+    move-result p2
+
+    if-nez p2, :cond_0
+
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
+
+    move-result-wide v0
+
+    const-wide/16 v2, 0x28"""
 fp_rel_new = """    .line 112
     invoke-static {p2}, Lio/github/genie/originos/GeniePerf;->noteReleaseFence(Landroid/hardware/SyncFence;)V
 
-    invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z"""
+    invoke-virtual {p2}, Landroid/hardware/SyncFence;->isValid()Z
+
+    move-result p2
+
+    if-nez p2, :cond_0
+
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
+
+    move-result-wide v0
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->invalidFenceRestMs()J
+
+    move-result-wide v2"""
 assert fp_src.count(fp_rel_old) == 1, "FramePool.released anchor not uniquely found"
 fp_src = fp_src.replace(fp_rel_old, fp_rel_new, 1)
+
+fp_max_old = """    .line 73
+    :cond_4
+    iget-object v0, p0, Lio/github/genie/originos/FramePool;->slots:Ljava/util/ArrayList;
+
+    invoke-virtual {v0}, Ljava/util/ArrayList;->size()I
+
+    move-result v0
+
+    const/4 v2, 0x5
+
+    if-ge v0, v2, :cond_5"""
+fp_max_new = """    .line 73
+    :cond_4
+    iget-object v0, p0, Lio/github/genie/originos/FramePool;->slots:Ljava/util/ArrayList;
+
+    invoke-virtual {v0}, Ljava/util/ArrayList;->size()I
+
+    move-result v0
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->maxPoolSlots()I
+
+    move-result v2
+
+    if-ge v0, v2, :cond_5"""
+assert fp_src.count(fp_max_old) == 1, "FramePool.draw maxPoolSlots anchor not uniquely found"
+fp_src = fp_src.replace(fp_max_old, fp_max_new, 1)
+
+fp_tidy_old = """.method private final tidy()V
+    .locals 4
+
+    .line 135
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J"""
+fp_tidy_new = """.method private final tidy()V
+    .locals 4
+
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->isAnimating()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_not_anim
+
+    return-void
+
+    :cond_not_anim
+    .line 135
+    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J"""
+assert fp_src.count(fp_tidy_old) == 1, "FramePool.tidy anchor not uniquely found"
+fp_src = fp_src.replace(fp_tidy_old, fp_tidy_new, 1)
 fp_path.write_text(fp_src, encoding="utf-8")
 
-# 1h-2a. FramePool$Slot.smali: clean up per-slot metadata on close()
+# 1h-2a. FramePool$Slot.smali: defer synchronous CanvasContext teardown while any animation is active
 fps_path = apk_dir / "smali/io/github/genie/originos/FramePool$Slot.smali"
 fps_src = fps_path.read_text(encoding="utf-8")
 fps_close_old = """.method public final close()V
@@ -1049,6 +1136,23 @@ fps_close_old = """.method public final close()V
     .line 53
     iget-object v0, p0, Lio/github/genie/originos/FramePool$Slot;->released:Landroid/hardware/SyncFence;"""
 fps_close_new = """.method public final close()V
+    .locals 1
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->deferSlotCloseIfBusy(Lio/github/genie/originos/FramePool$Slot;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_now
+
+    return-void
+
+    :cond_now
+    invoke-virtual {p0}, Lio/github/genie/originos/FramePool$Slot;->closeNow$genie()V
+
+    return-void
+.end method
+
+.method public final closeNow$genie()V
     .locals 1
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->forgetSlot(Ljava/lang/Object;)V
@@ -2292,6 +2396,160 @@ gs_shift_new = """.method public final shift(FF)V
 assert gs_src.count(gs_shift_old) == 1, "GenieSession.shift anchor not uniquely found"
 gs_src = gs_src.replace(gs_shift_old, gs_shift_new, 1)
 
+# 1h-9. GenieSession.<init> & grab(): capture-matched 0.75x overlay buffer (HWC hardware upscaled
+#       for -44% GPU fillrate/bandwidth/VRAM) + skip redundant RenderThread 16x16 probe on clean closes.
+gs_ov_old = """    .line 69
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getWidth()I
+
+    move-result v0
+
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getHeight()I
+
+    move-result v1
+
+    invoke-virtual {p1, v0, v1}, Landroid/view/SurfaceControl$Builder;->setBufferSize(II)Landroid/view/SurfaceControl$Builder;
+
+    move-result-object p1
+
+    const/4 v0, -0x3
+
+    invoke-virtual {p1, v0}, Landroid/view/SurfaceControl$Builder;->setFormat(I)Landroid/view/SurfaceControl$Builder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/view/SurfaceControl$Builder;->build()Landroid/view/SurfaceControl;
+
+    move-result-object p1
+
+    const-string v0, "build(...)"
+
+    invoke-static {p1, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullExpressionValue(Ljava/lang/Object;Ljava/lang/String;)V
+
+    iput-object p1, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    .line 70
+    new-instance v0, Lio/github/genie/originos/FramePool;
+
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getWidth()I
+
+    move-result v1
+
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getHeight()I
+
+    move-result p3"""
+gs_ov_new = """    .line 69
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getWidth()I
+
+    move-result v0
+
+    invoke-static {v0}, Lio/github/genie/originos/GeniePerf;->overlayDimension(I)I
+
+    move-result v0
+
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getHeight()I
+
+    move-result v1
+
+    invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->overlayDimension(I)I
+
+    move-result v1
+
+    invoke-virtual {p1, v0, v1}, Landroid/view/SurfaceControl$Builder;->setBufferSize(II)Landroid/view/SurfaceControl$Builder;
+
+    move-result-object p1
+
+    const/4 v0, -0x3
+
+    invoke-virtual {p1, v0}, Landroid/view/SurfaceControl$Builder;->setFormat(I)Landroid/view/SurfaceControl$Builder;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/view/SurfaceControl$Builder;->build()Landroid/view/SurfaceControl;
+
+    move-result-object p1
+
+    const-string v0, "build(...)"
+
+    invoke-static {p1, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullExpressionValue(Ljava/lang/Object;Ljava/lang/String;)V
+
+    iput-object p1, p0, Lio/github/genie/originos/GenieSession;->overlay:Landroid/view/SurfaceControl;
+
+    .line 70
+    new-instance v0, Lio/github/genie/originos/FramePool;
+
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getWidth()I
+
+    move-result v1
+
+    invoke-static {v1}, Lio/github/genie/originos/GeniePerf;->overlayDimension(I)I
+
+    move-result v1
+
+    invoke-virtual {p3}, Lio/github/genie/originos/WindowGeometry;->getHeight()I
+
+    move-result p3
+
+    invoke-static {p3}, Lio/github/genie/originos/GeniePerf;->overlayDimension(I)I
+
+    move-result p3"""
+assert gs_src.count(gs_ov_old) == 1, "GenieSession.<init> overlay/FramePool size anchor not uniquely found"
+gs_src = gs_src.replace(gs_ov_old, gs_ov_new, 1)
+
+gs_grab_old = """    .line 368
+    :cond_1
+    :try_start_1
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->hosted:Z
+
+    if-eqz v2, :cond_2
+
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->stage:Landroid/view/SurfaceControl;
+
+    goto :goto_0
+
+    :cond_2
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->leash:Landroid/view/SurfaceControl;
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0"""
+gs_grab_new = """    .line 368
+    :cond_1
+    :try_start_1
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    invoke-virtual {v2}, Lio/github/genie/originos/WindowMotion;->getOpening()Z
+
+    move-result v2
+
+    iget-object v3, p0, Lio/github/genie/originos/GenieSession;->previous:Lio/github/genie/originos/GenieSession;
+
+    if-eqz v3, :cond_no_prev
+
+    const/4 v3, 0x1
+
+    goto :cond_skip_chk
+
+    :cond_no_prev
+    const/4 v3, 0x0
+
+    :cond_skip_chk
+    invoke-static {v0, v2, v3}, Lio/github/genie/originos/GeniePerf;->skipContentProbe(ZZZ)Z
+
+    move-result v0
+
+    iget-boolean v2, p0, Lio/github/genie/originos/GenieSession;->hosted:Z
+
+    if-eqz v2, :cond_2
+
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->stage:Landroid/view/SurfaceControl;
+
+    goto :goto_0
+
+    :cond_2
+    iget-object v2, p0, Lio/github/genie/originos/GenieSession;->leash:Landroid/view/SurfaceControl;
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0"""
+assert gs_src.count(gs_grab_old) == 1, "GenieSession.grab skipContentProbe anchor not uniquely found"
+gs_src = gs_src.replace(gs_grab_old, gs_grab_new, 1)
+
 gs_path.write_text(gs_src, encoding="utf-8")
 
 # 2. Update default English strings and write full VI, RU, ZH-CN, ZH-TW translations
@@ -2772,8 +3030,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.2.4-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20204").strip()
+app_version = os.environ.get("APP_VERSION", "2.2.5-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20205").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

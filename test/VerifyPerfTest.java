@@ -26,6 +26,7 @@ public final class VerifyPerfTest {
         testSplashScreenToggle();
         testWorkspaceShiftFix();
         testV224CleanOptimizations();
+        testV225Hardware144HzFixes();
         System.out.println("ALL_PERF_TESTS_PASSED");
     }
 
@@ -228,11 +229,12 @@ public final class VerifyPerfTest {
         GeniePerf.forgetSlot(slot2);
         check(GeniePerf.peekSlotCropBoundsForTest(slot1) == null, "forgotten slot cleaned up");
 
-        // Adaptive FramePool spare cap on invalid release fences
+        // Warm spare pool cap in Optimized mode (6 lightweight 0.75x slots)
         GeniePerf.resetAdaptivePoolForTest();
-        check(GeniePerf.poolMaxSpare() == 3, "default optimized spare cap is 3");
+        check(GeniePerf.poolMaxSpare() == 6, "optimized warm spare cap is 6");
+        check(GeniePerf.maxPoolSlots() == 6, "optimized maxPoolSlots is 6");
         GeniePerf.markInvalidReleaseFence();
-        check(GeniePerf.poolMaxSpare() == 5, "adapts to 5 slots when invalid release fence seen");
+        check(GeniePerf.poolMaxSpare() == 6, "remains 6 when invalid release fence seen");
         GeniePerf.resetAdaptivePoolForTest();
     }
 
@@ -338,7 +340,7 @@ public final class VerifyPerfTest {
         check(GeniePerf.isOptimized(), "optimized flag restored");
         check(GeniePerf.activeShaderSource().equals(GeniePerf.SHADER_ANALYTIC), "optimized single-pass analytic shader selected");
         check(GeniePerf.maxInFlightFrames() == 2, "optimized 2-frame GPU cap");
-        check(GeniePerf.poolMaxSpare() == 3, "optimized 3 spare slots");
+        check(GeniePerf.poolMaxSpare() == 6, "optimized 6 spare slots");
         check(GeniePerf.poolKeepMs() == 15_000L, "optimized 15s pool keep");
         check(GeniePerf.poolTidyDelayMs() == 15_100L, "optimized 15.1s tidy delay");
         check(!GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "optimized throttles cold recapture");
@@ -659,6 +661,68 @@ public final class VerifyPerfTest {
         GeniePerf.setOptimized(true);
         check(GeniePerf.shouldPauseInvisibleVsync(), "Optimized pauses invisible VSync");
         GeniePerf.resumeVsyncOnRender(null);
+    }
+
+    private static void testV225Hardware144HzFixes() {
+        // 1. Capture-matched 0.75x overlay dimension (even-aligned, >720p only, 1.0x in Unoptimized)
+        GeniePerf.setOptimized(true);
+        check(GeniePerf.overlayDimension(1260) == 944, "1260 -> 944 (even 0.75x)");
+        check(GeniePerf.overlayDimension(2800) == 2100, "2800 -> 2100 (exact 0.75x)");
+        check(GeniePerf.overlayDimension(1080) == 810, "1080 -> 810 (exact 0.75x)");
+        check(GeniePerf.overlayDimension(2400) == 1800, "2400 -> 1800 (exact 0.75x)");
+        check(GeniePerf.overlayDimension(720) == 720, "720p kept at 1.0x");
+        GeniePerf.setOptimized(false);
+        check(GeniePerf.overlayDimension(1260) == 1260, "Unoptimized keeps 1.0x width");
+        check(GeniePerf.overlayDimension(2800) == 2800, "Unoptimized keeps 1.0x height");
+        GeniePerf.setOptimized(true);
+
+        // Per-slot HWC upscale factors recorded alongside crop
+        Object slot = new Object();
+        GeniePerf.beginSlotRecord(slot);
+        GeniePerf.recordCurrentSlotCrop(true, 10, 20, 944, 2100, 1260.0f / 944.0f, 2800.0f / 2100.0f);
+        GeniePerf.endSlotRecord();
+        float[] sc = GeniePerf.peekSlotScaleForTest(slot);
+        check(sc != null, "slot scale recorded");
+        approx(sc[0], 1260.0 / 944.0, 1e-5, "invX exact");
+        approx(sc[1], 2800.0 / 2100.0, 1e-5, "invY exact");
+        GeniePerf.forgetSlot(slot);
+
+        // 2. Refresh-rate-scaled invalid-fence REST_MS (fixes 40ms 144Hz slot starvation)
+        check(GeniePerf.computeInvalidFenceRestMs(16_666_666L) == 40L, "60Hz -> 40ms");
+        check(GeniePerf.computeInvalidFenceRestMs(11_111_111L) == 28L, "90Hz -> 28ms");
+        check(GeniePerf.computeInvalidFenceRestMs(8_333_333L) == 21L, "120Hz -> 21ms");
+        check(GeniePerf.computeInvalidFenceRestMs(6_944_444L) == 18L, "144Hz -> 18ms");
+        GeniePerf.setOptimized(false);
+        check(GeniePerf.invalidFenceRestMs() == 40L, "Unoptimized keeps 40ms REST_MS");
+        check(GeniePerf.maxPoolSlots() == 5, "Unoptimized keeps 5 maxPoolSlots");
+        GeniePerf.setOptimized(true);
+
+        // 3. Deferred CanvasContext Slot.close() while any animation is active
+        Object animSession = new Object();
+        FramePool.Slot s1 = new FramePool.Slot();
+        check(!GeniePerf.isAnimating(), "idle initially");
+        check(!GeniePerf.deferSlotCloseIfBusy(s1), "idle closes immediately");
+        GeniePerf.onAnimationBegin(animSession);
+        check(GeniePerf.isAnimating(), "animating during session");
+        check(GeniePerf.deferSlotCloseIfBusy(s1), "busy defers Slot.close()");
+        check(GeniePerf.deferredSlotCloseCountForTest() == 1, "1 deferred slot queued");
+        check(GeniePerf.deferSlotCloseIfBusy(s1), "duplicate slot not double-queued");
+        check(GeniePerf.deferredSlotCloseCountForTest() == 1, "still 1 deferred slot");
+        GeniePerf.onAnimationEnd(animSession);
+        check(!GeniePerf.isAnimating(), "idle after session ends");
+        GeniePerf.drainDeferredSlotCloses();
+        check(GeniePerf.deferredSlotCloseCountForTest() == 0, "deferred slots drained cleanly");
+
+        // 4. skipContentProbe: ONLY skips on clean single-app close (!opening && !hasPrevious)
+        GeniePerf.setOptimized(true);
+        check(GeniePerf.skipContentProbe(true, true, true), "seen always skips");
+        check(GeniePerf.skipContentProbe(false, false, false), "clean close skips 16x16 probe");
+        check(!GeniePerf.skipContentProbe(false, true, false), "opening NEVER skips probe");
+        check(!GeniePerf.skipContentProbe(false, false, true), "handover close NEVER skips probe");
+        check(!GeniePerf.skipContentProbe(false, true, true), "handover open NEVER skips probe");
+        GeniePerf.setOptimized(false);
+        check(!GeniePerf.skipContentProbe(false, false, false), "Unoptimized never skips probe");
+        GeniePerf.setOptimized(true);
     }
 
     private static void check(boolean cond, String msg) {

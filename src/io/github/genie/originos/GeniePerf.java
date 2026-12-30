@@ -80,6 +80,11 @@ public final class GeniePerf {
     private static final long CONFIG_CACHE_TTL_MS = 5_000L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
     private static final long BITMAP_RETIRE_DELAY_MS = 220L;
+    private static final float OVERLAY_SCALE = 0.75f;
+    private static final int MIN_SCALED_OVERLAY_DIM = 720;
+    private static final int MAX_DEFERRED_SLOT_CLOSES = 12;
+    private static final long MIN_INVALID_FENCE_REST_MS = 18L;
+    private static final long MAX_INVALID_FENCE_REST_MS = 40L;
     private static final double OPENING_RECAPTURE_INTERVAL_NS = 90_000_000.0d; // ~90 ms
     private static final int MIN_OPENING_RECAPTURE_STRIDE = 6;
     private static final int MAX_OPENING_RECAPTURE_STRIDE = 14;
@@ -328,7 +333,7 @@ public final class GeniePerf {
         }
     };
 
-    /** Per-Slot state carrying accurate ADPF submit timestamp & tight SurfaceFlinger crop bounds. */
+    /** Per-Slot state carrying accurate ADPF submit timestamp, tight crop bounds & HWC upscale. */
     private static final class SlotState {
         long submitNanos;
         boolean hasCrop;
@@ -336,6 +341,8 @@ public final class GeniePerf {
         int cropT;
         int cropR;
         int cropB;
+        float scaleX = 1.0f;
+        float scaleY = 1.0f;
         Rect crop;
     }
 
@@ -360,9 +367,10 @@ public final class GeniePerf {
     private static final IdentityHashMap<Object, Bitmap> SESSION_BITMAPS = new IdentityHashMap<>(4);
     private static final IdentityHashMap<Bitmap, Integer> BITMAP_REFS = new IdentityHashMap<>(8);
 
-    // ADPF + Worker Thread + Prewarm state
+    // ADPF + Worker Thread + Deferred Slot Close + Prewarm state
     private static final Object ADPF_LOCK = new Object();
     private static final Set<Object> ACTIVE_SESSIONS = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final ArrayDeque<FramePool.Slot> DEFERRED_SLOT_CLOSES = new ArrayDeque<>(8);
     private static final AtomicBoolean PREWARM_SCHEDULED = new AtomicBoolean(false);
     private static volatile PerformanceHintManager hintManager;
     private static volatile PerformanceHintManager.Session adpfSession;
@@ -433,19 +441,25 @@ public final class GeniePerf {
         invalidateConfigCache();
         applyWorkerPriorities(enabled);
         if (!enabled) {
+            Handler rh;
             synchronized (ADPF_LOCK) {
-                Handler rh = renderHandler;
+                rh = renderHandler;
                 if (rh != null) {
                     rh.removeCallbacks(ADPF_IDLE_CLOSE);
                 }
                 closeAdpfLocked();
+            }
+            if (rh != null) {
+                rh.post(GeniePerf::drainDeferredSlotCloses);
+            } else {
+                drainDeferredSlotCloses();
             }
         }
     }
 
     private static void applyWorkerPriorities(boolean enabled) {
         int drawPrio = enabled ? Process.THREAD_PRIORITY_URGENT_DISPLAY : Process.THREAD_PRIORITY_DISPLAY;
-        int capPrio = enabled ? Process.THREAD_PRIORITY_DEFAULT : Process.THREAD_PRIORITY_DISPLAY;
+        int capPrio = Process.THREAD_PRIORITY_DISPLAY;
         setTidPriorityQuietly(renderTid, drawPrio);
         setTidPriorityQuietly(presenterTid, drawPrio);
         setTidPriorityQuietly(captureTid, capPrio);
@@ -581,21 +595,58 @@ public final class GeniePerf {
         }
     }
 
+    /**
+     * Computes the overlay HardwareBuffer dimension matching CAPTURE_SCALE (0.75x) in Optimized
+     * mode for >720p displays (even-aligned for GPU UBWC/tile efficiency, cutting GPU shading,
+     * framebuffer bandwidth, and VRAM by ~44% while HWC upscales to native display resolution at
+     * zero GPU cost). Original 1.8 mode keeps 1.0x native dimensions.
+     */
+    public static int overlayDimension(int displayDim) {
+        if (!optimized || displayDim <= MIN_SCALED_OVERLAY_DIM) {
+            return displayDim;
+        }
+        int scaled = Math.round(displayDim * OVERLAY_SCALE) & ~1;
+        return Math.max(2, Math.min(displayDim, scaled));
+    }
+
     /** GPU in-flight frame cap: 2 in Optimized mode, 5 (unlimited) in Original 1.8 mode. */
     public static int maxInFlightFrames() {
         return optimized ? 2 : 5;
     }
 
+    /** Per-session FramePool slot ceiling: 6 in Optimized mode (prevents 144 Hz slot starvation), 5 in Original 1.8. */
+    public static int maxPoolSlots() {
+        return optimized ? 6 : 5;
+    }
+
+    /**
+     * Refresh-rate-scaled slot rest duration when SurfaceFlinger returns an invalid release fence.
+     * Upstream hardcoded 40 ms (2.4 frames @ 60 Hz), which locks each slot for 5.8 frames @ 144 Hz
+     * and starves the pool. Scaling to ~2.5 display frames (clamped [18 ms, 40 ms]) preserves full
+     * scanout safety while restoring full 120/144 Hz throughput.
+     */
+    public static long invalidFenceRestMs() {
+        if (!optimized) return MAX_INVALID_FENCE_REST_MS;
+        return computeInvalidFenceRestMs(adpfTargetNanos);
+    }
+
+    static long computeInvalidFenceRestMs(long periodNanos) {
+        long period = clampFramePeriod(periodNanos);
+        long ms = Math.round((period * 2.5d) / 1_000_000.0d);
+        if (ms < MIN_INVALID_FENCE_REST_MS) return MIN_INVALID_FENCE_REST_MS;
+        if (ms > MAX_INVALID_FENCE_REST_MS) return MAX_INVALID_FENCE_REST_MS;
+        return ms;
+    }
+
     /**
      * Warm VRAM pool spare slot cap:
      * - Original 1.8 mode: 5 slots.
-     * - Optimized mode: lean 3 slots normally (saves ~40% idle VRAM); auto-adapts to 5 if the
-     *   device returns invalid release fences (which impose a 40 ms slot rest) so 14 MB buffers
-     *   are never reallocated mid-animation.
+     * - Optimized mode: 6 lightweight 0.75x slots (~47 MB total, less than 5 full-res slots) so
+     *   rapid back-and-forth app switching reuses warm CanvasContexts with zero mid-animation teardown.
      */
     public static int poolMaxSpare() {
         if (!optimized) return 5;
-        return invalidReleaseFenceSeen ? 5 : 3;
+        return 6;
     }
 
     /** Notes whether SurfaceFlinger returned an invalid release SyncFence for adaptive pool sizing. */
@@ -852,12 +903,12 @@ public final class GeniePerf {
     }
 
     /**
-     * Starts the background SurfaceFlinger layer-capture HandlerThread (0 in Optimized mode so it
-     * never preempts rendering/presenting; -4 in Original 1.8 mode).
+     * Starts the background SurfaceFlinger layer-capture HandlerThread at -4 (THREAD_PRIORITY_DISPLAY),
+     * below genie/genie-present (-8) so it never preempts rendering yet is never starved at nice=0
+     * during app launch or close capture.
      */
     public static Handler startCaptureWorker() {
-        int prio = optimized ? Process.THREAD_PRIORITY_DEFAULT : Process.THREAD_PRIORITY_DISPLAY;
-        HandlerThread ht = new HandlerThread("genie-capture", prio);
+        HandlerThread ht = new HandlerThread("genie-capture", Process.THREAD_PRIORITY_DISPLAY);
         ht.start();
         captureTid = ht.getThreadId();
         return new Handler(ht.getLooper());
@@ -891,9 +942,10 @@ public final class GeniePerf {
         }
     }
 
-    /** Marks the end of a Genie animation and schedules idle ADPF teardown (zero idle battery). */
+    /** Marks the end of a Genie animation and schedules idle ADPF + deferred CanvasContext teardown. */
     public static void onAnimationEnd(Object session) {
         if (session == null) return;
+        boolean drainNow = false;
         synchronized (ADPF_LOCK) {
             ACTIVE_SESSIONS.remove(session);
             if (ACTIVE_SESSIONS.isEmpty()) {
@@ -903,8 +955,62 @@ public final class GeniePerf {
                     rh.postDelayed(ADPF_IDLE_CLOSE, ADPF_IDLE_CLOSE_MS);
                 } else {
                     closeAdpfLocked();
+                    drainNow = true;
                 }
             }
+        }
+        if (drainNow) {
+            drainDeferredSlotCloses();
+        }
+    }
+
+    /** Returns true while any Genie animation session is active (suppresses mid-animation tidy()). */
+    public static boolean isAnimating() {
+        if (!optimized) return false;
+        synchronized (ADPF_LOCK) {
+            return !ACTIVE_SESSIONS.isEmpty();
+        }
+    }
+
+    /**
+     * Defers FramePool.Slot.close() (which synchronously destroys a shared HWUI CanvasContext on
+     * RenderThread, causing 13-20 ms mid-animation hitches during rapid app switching) until 250 ms
+     * after all animations finish. Returns true if deferred; false if caller should close immediately.
+     */
+    public static boolean deferSlotCloseIfBusy(FramePool.Slot slot) {
+        if (!optimized || slot == null) return false;
+        synchronized (ADPF_LOCK) {
+            if (ACTIVE_SESSIONS.isEmpty() || DEFERRED_SLOT_CLOSES.size() >= MAX_DEFERRED_SLOT_CLOSES) {
+                return false;
+            }
+            if (!DEFERRED_SLOT_CLOSES.contains(slot)) {
+                DEFERRED_SLOT_CLOSES.addLast(slot);
+            }
+            return true;
+        }
+    }
+
+    /** Drains all deferred FramePool.Slot closes cleanly on the genie render thread once idle. */
+    static void drainDeferredSlotCloses() {
+        FramePool.Slot[] toClose;
+        synchronized (ADPF_LOCK) {
+            if (DEFERRED_SLOT_CLOSES.isEmpty()) return;
+            toClose = DEFERRED_SLOT_CLOSES.toArray(new FramePool.Slot[0]);
+            DEFERRED_SLOT_CLOSES.clear();
+        }
+        for (FramePool.Slot slot : toClose) {
+            if (slot != null) {
+                try {
+                    slot.closeNow$genie();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    static int deferredSlotCloseCountForTest() {
+        synchronized (ADPF_LOCK) {
+            return DEFERRED_SLOT_CLOSES.size();
         }
     }
 
@@ -981,19 +1087,34 @@ public final class GeniePerf {
         }
     }
 
-    /** Stores tight SurfaceFlinger crop bounds on the currently recording FramePool.Slot. */
+    /** Stores tight SurfaceFlinger crop bounds & HWC upscale on the currently recording FramePool.Slot. */
     static void recordCurrentSlotCrop(boolean hasCrop, int left, int top, int right, int bottom) {
+        recordCurrentSlotCrop(hasCrop, left, top, right, bottom, 1.0f, 1.0f);
+    }
+
+    static void recordCurrentSlotCrop(
+            boolean hasCrop, int left, int top, int right, int bottom, float scaleX, float scaleY) {
         Object slot = RECORDING_SLOT.get();
         if (slot == null) return;
         SlotState st = getOrCreateSlotState(slot);
         synchronized (SLOT_LOCK) {
             st.hasCrop = hasCrop;
+            st.scaleX = scaleX;
+            st.scaleY = scaleY;
             if (hasCrop) {
                 st.cropL = left;
                 st.cropT = top;
                 st.cropR = right;
                 st.cropB = bottom;
             }
+        }
+    }
+
+    static float[] peekSlotScaleForTest(Object slot) {
+        synchronized (SLOT_LOCK) {
+            SlotState st = SLOT_STATES.get(slot);
+            if (st == null) return null;
+            return new float[]{st.scaleX, st.scaleY};
         }
     }
 
@@ -1201,10 +1322,15 @@ public final class GeniePerf {
     }
 
     private static void closeAdpfIfIdle() {
+        boolean shouldDrain = false;
         synchronized (ADPF_LOCK) {
             if (ACTIVE_SESSIONS.isEmpty()) {
                 closeAdpfLocked();
+                shouldDrain = true;
             }
+        }
+        if (shouldDrain) {
+            drainDeferredSlotCloses();
         }
     }
 
@@ -1378,6 +1504,17 @@ public final class GeniePerf {
         }
     }
 
+    /**
+     * Decides whether LayerCapture.take() can skip the 16x16 RenderThread hasContent() probe.
+     * On clean single-app closes (!opening && !hasPrevious), the app is already visible on screen,
+     * so skipping the redundant RenderThread FBO switch cuts Frame-0 close delay from ~20-30 ms
+     * to ~3-5 ms. Always keeps hasContent() verification on openings and handovers (hasPrevious).
+     */
+    public static boolean skipContentProbe(boolean seen, boolean opening, boolean hasPrevious) {
+        if (seen) return true;
+        return optimized && !opening && !hasPrevious;
+    }
+
     /** Returns true in Optimized mode so invisible settled sessions stop 144 Hz ghost Choreographer ticks. */
     public static boolean shouldPauseInvisibleVsync() {
         return optimized;
@@ -1425,11 +1562,35 @@ public final class GeniePerf {
         int width = geometry.getWidth();
         int height = geometry.getHeight();
 
+        int bufW = canvas.getWidth();
+        int bufH = canvas.getHeight();
+        if (bufW <= 0 || bufH <= 0) {
+            bufW = width;
+            bufH = height;
+        }
+        boolean scaledBuf = (width > 0 && height > 0 && (bufW != width || bufH != height));
+        float scaleX = scaledBuf ? ((float) bufW / (float) width) : 1.0f;
+        float scaleY = scaledBuf ? ((float) bufH / (float) height) : 1.0f;
+        float invX = scaledBuf ? ((float) width / (float) bufW) : 1.0f;
+        float invY = scaledBuf ? ((float) height / (float) bufH) : 1.0f;
+
         if (!optimized || !isAnalyticShader(page)) {
-            recordCurrentSlotCrop(false, 0, 0, 0, 0);
-            drawFrameOriginal(
-                    canvas, sheet, width, height, page, pageShader, paint, outline, icon,
-                    opacity, cover, iconSize);
+            recordCurrentSlotCrop(false, 0, 0, 0, 0, invX, invY);
+            if (scaledBuf) {
+                int saved = canvas.save();
+                try {
+                    canvas.scale(scaleX, scaleY);
+                    drawFrameOriginal(
+                            canvas, sheet, width, height, page, pageShader, paint, outline, icon,
+                            opacity, cover, iconSize);
+                } finally {
+                    canvas.restoreToCount(saved);
+                }
+            } else {
+                drawFrameOriginal(
+                        canvas, sheet, width, height, page, pageShader, paint, outline, icon,
+                        opacity, cover, iconSize);
+            }
             return;
         }
 
@@ -1444,12 +1605,12 @@ public final class GeniePerf {
         float drawR = Math.min(w, maxX + 2.0f);
         float drawB = Math.min(h, bottom + 2.0f);
 
-        int cropL = Math.max(0, (int) Math.floor(minX - 4.0f));
-        int cropT = Math.max(0, (int) Math.floor(top - 4.0f));
-        int cropR = Math.min(width, (int) Math.ceil(maxX + 4.0f));
-        int cropB = Math.min(height, (int) Math.ceil(bottom + 4.0f));
+        int cropL = Math.max(0, (int) Math.floor((minX - 4.0f) * scaleX));
+        int cropT = Math.max(0, (int) Math.floor((top - 4.0f) * scaleY));
+        int cropR = Math.min(bufW, (int) Math.ceil((maxX + 4.0f) * scaleX));
+        int cropB = Math.min(bufH, (int) Math.ceil((bottom + 4.0f) * scaleY));
         boolean validCrop = (cropR > cropL && cropB > cropT);
-        recordCurrentSlotCrop(validCrop, cropL, cropT, cropR, cropB);
+        recordCurrentSlotCrop(validCrop, cropL, cropT, cropR, cropB, invX, invY);
 
         if (drawR <= drawL || drawB <= drawT) {
             return;
@@ -1471,65 +1632,75 @@ public final class GeniePerf {
         float b = 1.0f + squeeze;
         float hanging = sheet.getHanging() ? 1.0f : 0.0f;
 
-        if (!drawIcon) {
-            page.setInputShader("page", pageShader);
-            page.setFloatUniform("size", w, h);
-            page.setFloatUniform("geom", top, bottom, invSpan, hanging);
-            page.setFloatUniform("rad", topR, botR, top + topR, bottom - botR);
-            page.setFloatUniform("sq", b, b * b, 4.0f * squeeze, h * invSpan);
-            page.setFloatUniform("left", left);
-            page.setFloatUniform("right", right);
-            paint.setShader(page);
-            int alpha = Math.round(255.0f * opacity);
-            if (alpha < 0) alpha = 0;
-            else if (alpha > 255) alpha = 255;
-            paint.setAlpha(alpha);
+        int saved = scaledBuf ? canvas.save() : -1;
+        try {
+            if (scaledBuf) {
+                canvas.scale(scaleX, scaleY);
+            }
+            if (!drawIcon) {
+                page.setInputShader("page", pageShader);
+                page.setFloatUniform("size", w, h);
+                page.setFloatUniform("geom", top, bottom, invSpan, hanging);
+                page.setFloatUniform("rad", topR, botR, top + topR, bottom - botR);
+                page.setFloatUniform("sq", b, b * b, 4.0f * squeeze, h * invSpan);
+                page.setFloatUniform("left", left);
+                page.setFloatUniform("right", right);
+                paint.setShader(page);
+                int alpha = Math.round(255.0f * opacity);
+                if (alpha < 0) alpha = 0;
+                else if (alpha > 255) alpha = 255;
+                paint.setAlpha(alpha);
+                canvas.drawRect(drawL, drawT, drawR, drawB, paint);
+                return;
+            }
+
+            // Single-pass Page + FlyingIcon composite (zero Path, zero offscreen mask, zero fringe)
+            float centerX = 0.5f * (evalCubic(left, 0.5f) + evalCubic(right, 0.5f));
+            float centerY = 0.5f * (top + bottom);
+            BitmapShader iconShader = icon.prepareShader$genie(centerX, centerY, iconSize);
+            if (iconShader == null) {
+                return;
+            }
+            int coverInt = (int) (255.0f * cover);
+            if (coverInt < 0) coverInt = 0;
+            else if (coverInt > 255) coverInt = 255;
+            float c = coverInt / 255.0f;
+
+            int bg = icon.getBackground$genie();
+            float bgR = 0.0f;
+            float bgG = 0.0f;
+            float bgB = 0.0f;
+            float bgA = 0.0f;
+            if (bg != 0) {
+                bgR = (((bg >>> 16) & 0xFF) / 255.0f) * c;
+                bgG = (((bg >>> 8) & 0xFF) / 255.0f) * c;
+                bgB = ((bg & 0xFF) / 255.0f) * c;
+                bgA = c;
+            }
+            float pageOp = 0.0f;
+            if (pageShader != null) {
+                pageOp = opacity < 0.0f ? 0.0f : (opacity > 1.0f ? 1.0f : opacity);
+            }
+
+            RuntimeShader comp = getOrCreateIconShader();
+            comp.setInputShader("page", pageShader != null ? pageShader : iconShader);
+            comp.setInputShader("icon", iconShader);
+            comp.setFloatUniform("size", w, h);
+            comp.setFloatUniform("geom", top, bottom, invSpan, hanging);
+            comp.setFloatUniform("rad", topR, botR, top + topR, bottom - botR);
+            comp.setFloatUniform("sq", b, b * b, 4.0f * squeeze, h * invSpan);
+            comp.setFloatUniform("left", left);
+            comp.setFloatUniform("right", right);
+            comp.setFloatUniform("iconBg", bgR, bgG, bgB, bgA);
+            comp.setFloatUniform("iconFlags", c, pageOp);
+            paint.setShader(comp);
+            paint.setAlpha(255);
             canvas.drawRect(drawL, drawT, drawR, drawB, paint);
-            return;
+        } finally {
+            if (saved >= 0) {
+                canvas.restoreToCount(saved);
+            }
         }
-
-        // Single-pass Page + FlyingIcon composite (zero Path, zero offscreen mask, zero fringe)
-        float centerX = 0.5f * (evalCubic(left, 0.5f) + evalCubic(right, 0.5f));
-        float centerY = 0.5f * (top + bottom);
-        BitmapShader iconShader = icon.prepareShader$genie(centerX, centerY, iconSize);
-        if (iconShader == null) {
-            return;
-        }
-        int coverInt = (int) (255.0f * cover);
-        if (coverInt < 0) coverInt = 0;
-        else if (coverInt > 255) coverInt = 255;
-        float c = coverInt / 255.0f;
-
-        int bg = icon.getBackground$genie();
-        float bgR = 0.0f;
-        float bgG = 0.0f;
-        float bgB = 0.0f;
-        float bgA = 0.0f;
-        if (bg != 0) {
-            bgR = (((bg >>> 16) & 0xFF) / 255.0f) * c;
-            bgG = (((bg >>> 8) & 0xFF) / 255.0f) * c;
-            bgB = ((bg & 0xFF) / 255.0f) * c;
-            bgA = c;
-        }
-        float pageOp = 0.0f;
-        if (pageShader != null) {
-            pageOp = opacity < 0.0f ? 0.0f : (opacity > 1.0f ? 1.0f : opacity);
-        }
-
-        RuntimeShader comp = getOrCreateIconShader();
-        comp.setInputShader("page", pageShader != null ? pageShader : iconShader);
-        comp.setInputShader("icon", iconShader);
-        comp.setFloatUniform("size", w, h);
-        comp.setFloatUniform("geom", top, bottom, invSpan, hanging);
-        comp.setFloatUniform("rad", topR, botR, top + topR, bottom - botR);
-        comp.setFloatUniform("sq", b, b * b, 4.0f * squeeze, h * invSpan);
-        comp.setFloatUniform("left", left);
-        comp.setFloatUniform("right", right);
-        comp.setFloatUniform("iconBg", bgR, bgG, bgB, bgA);
-        comp.setFloatUniform("iconFlags", c, pageOp);
-        paint.setShader(comp);
-        paint.setAlpha(255);
-        canvas.drawRect(drawL, drawT, drawR, drawB, paint);
     }
 
     private static void drawFrameOriginal(
@@ -1822,8 +1993,8 @@ public final class GeniePerf {
 
     /**
      * Presents a completed HardwareBuffer to SurfaceFlinger with a null acquire fence and
-     * atomically applies that exact Slot's tight crop Rect in Optimized mode (cutting HWC
-     * memory bandwidth by 50-95%), or null full crop in Original 1.8 mode.
+     * atomically applies that exact Slot's HWC upscale (for 0.75x capture-matched buffers) and
+     * tight crop Rect in Optimized mode, or 1.0x / null full crop in Original 1.8 mode.
      */
     public static boolean presentBuffer(
             SurfaceControl.Transaction tx,
@@ -1832,11 +2003,15 @@ public final class GeniePerf {
             Consumer<SyncFence> releaseCallback,
             Object slot) {
         Rect crop = null;
-        if (optimized && slot != null) {
+        float sx = 1.0f;
+        float sy = 1.0f;
+        if (slot != null) {
             SlotState st = getSlotState(slot);
             if (st != null) {
                 synchronized (SLOT_LOCK) {
-                    if (st.hasCrop) {
+                    sx = st.scaleX;
+                    sy = st.scaleY;
+                    if (optimized && st.hasCrop) {
                         if (st.crop == null) {
                             st.crop = new Rect(st.cropL, st.cropT, st.cropR, st.cropB);
                         } else {
@@ -1847,7 +2022,8 @@ public final class GeniePerf {
                 }
             }
         }
-        tx.setCrop(target, crop)
+        tx.setScale(target, sx, sy)
+                .setCrop(target, crop)
                 .setDataSpace(target, DataSpace.DATASPACE_SRGB)
                 .setBuffer(target, buffer, null, releaseCallback)
                 .apply();
