@@ -3121,8 +3121,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.3.0-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20300").strip()
+app_version = os.environ.get("APP_VERSION", "2.3.1-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20301").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

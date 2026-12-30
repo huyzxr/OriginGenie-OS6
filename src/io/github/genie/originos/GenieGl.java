@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.ColorSpace;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -104,11 +105,11 @@ public final class GenieGl {
             + "const vec4 DOWN = vec4(-0.375, -0.125, 0.125, 0.375);\n"
             + "vec4 nearest(float x, float y) { return texture(uPage, (vec2(x, y) + 0.5) / uTexels); }\n"
             + "vec4 page(float px, vec4 edges, vec4 rows) {\n"
-            + "    vec4 l = edges.x + edges.z * DOWN;\n"
-            + "    vec4 invW = 1.0 / max(edges.y + edges.w * DOWN - l, vec4(1.0));\n"
+            + "    vec4 l = edges.x + edges.z * DOWN * uPx.y;\n"
+            + "    vec4 invW = 1.0 / max(edges.y + edges.w * DOWN * uPx.y - l, vec4(1.0));\n"
             + "    vec4 last = vec4(uTexels.x - 1.0);\n"
-            + "    vec4 a = clamp(floor(clamp((px - 0.25 - l) * invW, 0.0, 1.0) * uTexX.x + uTexX.y), vec4(0.0), last);\n"
-            + "    vec4 b = clamp(floor(clamp((px + 0.25 - l) * invW, 0.0, 1.0) * uTexX.x + uTexX.y), vec4(0.0), last);\n"
+            + "    vec4 a = clamp(floor(clamp((px - 0.25 * uPx.x - l) * invW, 0.0, 1.0) * uTexX.x + uTexX.y), vec4(0.0), last);\n"
+            + "    vec4 b = clamp(floor(clamp((px + 0.25 * uPx.x - l) * invW, 0.0, 1.0) * uTexX.x + uTexX.y), vec4(0.0), last);\n"
             + "    vec4 least = min(a, b);\n"
             + "    vec4 most = max(a, b);\n"
             + "    vec2 lo = vec2(min(min(least.x, least.y), min(least.z, least.w)), min(min(rows.x, rows.y), min(rows.z, rows.w)));\n"
@@ -140,7 +141,7 @@ public final class GenieGl {
             + "        sd = min((p.x - l0) * more.x, (r0 - p.x) * more.y);\n"
             + "        sd = min(sd, min(p.y - geom.x, geom.y - p.y));\n"
             + "    }\n"
-            + "    float cov = clamp(sd + 0.5, 0.0, 1.0);\n"
+            + "    float cov = clamp(sd / uPx.x + 0.5, 0.0, 1.0);\n"
             + "    if (cov <= 0.0) { color = vec4(0.0); return; }\n"
             + "    vec4 outCol = vec4(0.0);\n"
             + "    if (iconFlags.y > 0.0 && (iconBg.a < 0.999 || cov < 1.0)) {\n"
@@ -211,6 +212,7 @@ public final class GenieGl {
         final Output output;
         final Pool pool;
         private final AtomicBoolean done = new AtomicBoolean();
+        boolean large;
 
         Held(Image image, SyncFence ready, long submitted, Output output, Pool pool) {
             this.image = image;
@@ -229,6 +231,7 @@ public final class GenieGl {
                 long signalled = ready.getSignalTime();
                 if (signalled != SyncFence.SIGNAL_TIME_PENDING && signalled != SyncFence.SIGNAL_TIME_INVALID) {
                     GeniePerf.reportWork(signalled - submitted);
+                    if (large) noteTime(signalled - submitted);
                 }
                 GeniePerf.closeQuietly(ready);
             }
@@ -253,6 +256,8 @@ public final class GenieGl {
         Function1<SurfaceControl.Transaction, Boolean> with;
         final Rect crop = new Rect();
         boolean hasCrop;
+        /** Covers half of the screen or more: its drawing time says whether the GPU keeps up. */
+        boolean large;
         float scaleX;
         float scaleY;
         int dataSpace;
@@ -280,6 +285,12 @@ public final class GenieGl {
     }
 
     private static volatile boolean failed;
+    /** The GPU did not keep up at full size: from the next animation on, pictures are drawn smaller. */
+    private static volatile boolean smaller;
+    private static final AtomicInteger SLOW = new AtomicInteger();
+    private static final int SLOW_LIMIT = 60;
+    private static final float SMALLER = 0.75f;
+    private static final int SMALLER_ABOVE = 720;
     private static volatile Thread recording;
     private static final Frame FRAME = new Frame();
     private static final Map<BitmapShader, Bitmap> SHADER_BITMAPS = new WeakHashMap<>();
@@ -417,6 +428,9 @@ public final class GenieGl {
             synchronized (SHADER_BITMAPS) {
                 page = SHADER_BITMAPS.get(pageShader);
             }
+            if (page != null && !page.isRecycled() && page.getConfig() != Bitmap.Config.HARDWARE) {
+                fail(new IllegalStateException("captures are " + page.getConfig() + ", not hardware bitmaps"));
+            }
             if (page == null || page.isRecycled() || page.getConfig() != Bitmap.Config.HARDWARE) {
                 return true; // not filled: drawn the old way
             }
@@ -458,7 +472,10 @@ public final class GenieGl {
             if (pool.closed) return 0;
             if (handler == null) handler = new Handler(Looper.myLooper());
             ensureContext();
-            Output out = outputFor(pool, pool.width, pool.height, pool.presenter);
+            boolean shrink = smaller && Math.min(pool.width, pool.height) > SMALLER_ABOVE;
+            Output out = outputFor(pool,
+                    shrink ? Math.round(pool.width * SMALLER) & ~1 : pool.width,
+                    shrink ? Math.round(pool.height * SMALLER) & ~1 : pool.height, pool.presenter);
             handler.removeCallbacks(IDLE_RELEASE);
             handler.postDelayed(IDLE_RELEASE, GeniePerf.poolKeepMs());
             if (out.outstanding.get() >= MAX_OUTSTANDING || unfinished(pool, out) >= MAX_UNFINISHED) return 0;
@@ -620,6 +637,83 @@ public final class GenieGl {
         sampling(GLES30.GL_TEXTURE_2D);
         empty.recycle();
         check("setup");
+        try {
+            selfTest();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("self test", e);
+        }
+    }
+
+    /**
+     * Draws a picture of four colours the way a capture is drawn and reads it back. A driver or a ROM on
+     * which this renderer gives a black or turned picture without reporting an error is found here,
+     * before the first animation.
+     */
+    private static void selfTest() throws Exception {
+        final int w = 64;
+        final int h = 128;
+        int[] colours = {Color.RED, Color.GREEN, Color.BLUE, Color.WHITE};
+        Bitmap soft = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(soft);
+        Paint paint = new Paint();
+        for (int i = 0; i < 4; i++) {
+            paint.setColor(colours[i]);
+            int x = (i % 2) * w / 2;
+            int y = (i / 2) * h / 2;
+            canvas.drawRect(x, y, x + w / 2, y + h / 2, paint);
+        }
+        Bitmap hard = soft.copy(Bitmap.Config.HARDWARE, false);
+        soft.recycle();
+        if (hard == null) throw new IllegalStateException("self test: no hardware bitmap");
+        int[] target = new int[1];
+        int[] frameBuffer = new int[1];
+        try {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);
+            GLES30.glGenTextures(1, target, 0);
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, target[0]);
+            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h);
+            GLES30.glGenFramebuffers(1, frameBuffer, 0);
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, frameBuffer[0]);
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0,
+                    GLES30.GL_TEXTURE_2D, target[0], 0);
+            Output out = new Output();
+            out.width = w;
+            out.height = h;
+            Frame f = new Frame();
+            f.width = w;
+            f.height = h;
+            f.bottom = h;
+            f.right[0] = w;
+            f.page = hard;
+            f.pageAlpha = 1.0f;
+            render(out, f, new Pending());
+            ByteBuffer pixel = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder());
+            for (int i = 0; i < 4; i++) {
+                int x = (i % 2) * w / 2 + w / 4;
+                int y = (i / 2) * h / 2 + h / 4;
+                pixel.clear();
+                GLES30.glReadPixels(x, h - 1 - y, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixel);
+                int red = pixel.get(0) & 255;
+                int green = pixel.get(1) & 255;
+                int blue = pixel.get(2) & 255;
+                if (Math.abs(red - Color.red(colours[i])) > 40 || Math.abs(green - Color.green(colours[i])) > 40
+                        || Math.abs(blue - Color.blue(colours[i])) > 40) {
+                    throw new IllegalStateException("self test: part " + i + " came out as " + red + ","
+                            + green + "," + blue);
+                }
+            }
+            check("self test");
+        } finally {
+            GLES30.glDisable(GLES30.GL_SCISSOR_TEST);
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+            GLES30.glDeleteFramebuffers(1, frameBuffer, 0);
+            GLES30.glDeleteTextures(1, target, 0);
+            trimPages(0);
+            spaceLogged = false;
+            hard.recycle();
+        }
     }
 
     private static EGLSurface idleSurface;
@@ -767,6 +861,7 @@ public final class GenieGl {
         int cropB = Math.min(out.height, (int) Math.ceil((f.bottom + 4.0f) * scaleY));
         p.hasCrop = cropR > cropL && cropB > cropT;
         if (p.hasCrop) p.crop.set(cropL, cropT, cropR, cropB);
+        p.large = p.hasCrop && (long) (cropR - cropL) * (cropB - cropT) * 2 >= (long) out.width * out.height;
 
         int icon = blankIcon;
         if (f.icon != null) icon = iconTexture(f.iconKey, f.icon, wide);
@@ -867,7 +962,7 @@ public final class GenieGl {
             values[at + 2] = dl * inside;
             values[at + 3] = dr * inside;
             for (int k = 0; k < 4; k++) {
-                float qk = (y - 0.375f + 0.25f * k - f.top) * invSpan;
+                float qk = (y + (0.25f * k - 0.375f) * scaleY - f.top) * invSpan;
                 qk = qk < 0.0f ? 0.0f : qk > 1.0f ? 1.0f : qk;
                 float t = f.hanging ? 1.0f - qk : qk;
                 float root = bb - s4 * t;
@@ -1031,6 +1126,7 @@ public final class GenieGl {
                 buffer = image.getHardwareBuffer();
                 ready = image.getFence();
                 held = new Held(image, ready, p.submitted, out, p.pool);
+                held.large = p.large;
                 final Held shown = held;
                 final Handler presenter = p.pool.presenter;
                 SurfaceControl target = p.pool.target;
@@ -1062,6 +1158,24 @@ public final class GenieGl {
                 }
             }
         }
+    }
+
+    /**
+     * Two points for a large picture that took over one and a quarter frames, one back for one that did
+     * not. At SLOW_LIMIT, about thirty slow pictures more than quick ones, the output gets smaller.
+     */
+    static void noteTime(long took) {
+        if (smaller || took <= 0L) return;
+        boolean slow = took > GeniePerf.framePeriodNanos() * 5L / 4L;
+        int score = SLOW.updateAndGet(v -> slow ? v + 2 : Math.max(0, v - 1));
+        if (score >= SLOW_LIMIT) {
+            smaller = true;
+            Log.INSTANCE.i("Own renderer draws at 0.75x from now on, the GPU does not keep up at full size");
+        }
+    }
+
+    static boolean isSmaller() {
+        return smaller;
     }
 
     private static void fail(Throwable t) {

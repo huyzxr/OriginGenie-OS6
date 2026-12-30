@@ -41,7 +41,7 @@
 
 ## 📥 Установка
 
-1. Скачайте **`OriginGenie-2.3.0-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
+1. Скачайте **`OriginGenie-2.3.1-OS5-6-7.apk`** в [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) и установите.
 2. Откройте **LSPosed → Модули → OriginGenie**, включите модуль и выберите **Системный рабочий стол** (CN: `com.bbk.launcher2` · Global: `com.android.launcher3`).
 3. Откройте **OriginGenie**, выберите пресет и нажмите **Остановить лаунчер** внутри приложения.
 
@@ -51,7 +51,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Результат: dist/OriginGenie-2.3.0-OS5-6-7.apk
+# Результат: dist/OriginGenie-2.3.1-OS5-6-7.apk
 ```
 
 ## 👤 Авторы и благодарности

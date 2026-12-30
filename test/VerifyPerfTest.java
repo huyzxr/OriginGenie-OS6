@@ -13,6 +13,7 @@ public final class VerifyPerfTest {
         testPerSlotAdpfAndCrop();
         testMethodHandleProgress();
         testShouldRecapture();
+        testOtherPhones();
         testOpeningHandoffFlatCheck();
         testEngineModeAbToggle();
         testLookaheadSeconds();
@@ -273,6 +274,42 @@ public final class VerifyPerfTest {
             }
         }
         GeniePerf.setOptimized(true);
+    }
+
+    private static void testOtherPhones() {
+        try {
+            java.lang.reflect.Field failed = GenieGl.class.getDeclaredField("failed");
+            java.lang.reflect.Field smaller = GenieGl.class.getDeclaredField("smaller");
+            failed.setAccessible(true);
+            smaller.setAccessible(true);
+            GeniePerf.setOptimized(true);
+            GeniePerf.setAdpfTargetForTest(8_333_333L);
+
+            // Without the own renderer: the 0.75x overlay and the sparse recapture of 2.2.5
+            failed.setBoolean(null, true);
+            check(GeniePerf.overlayDimension(1260) == 944, "1260 -> 944 without the own renderer");
+            check(GeniePerf.overlayDimension(2400) == 1800, "2400 -> 1800 without the own renderer");
+            check(GeniePerf.overlayDimension(720) == 720, "720p kept at 1.0x");
+            check(!GeniePerf.shouldRecapture(true, true, false, 2, 0.1f), "throttled without the own renderer");
+            check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "sparse without the own renderer");
+            GeniePerf.setOptimized(false);
+            check(GeniePerf.overlayDimension(1260) == 1260, "Original 1.8 keeps full size");
+            GeniePerf.setOptimized(true);
+            failed.setBoolean(null, false);
+
+            // Quick pictures never make the output smaller, a long run of slow ones does
+            for (int i = 0; i < 200; i++) GenieGl.noteTime(9_000_000L);
+            check(!GenieGl.isSmaller(), "within one and a quarter frames");
+            for (int i = 0; i < 29; i++) GenieGl.noteTime(20_000_000L);
+            check(!GenieGl.isSmaller(), "29 slow pictures are not enough");
+            GenieGl.noteTime(20_000_000L);
+            check(GenieGl.isSmaller(), "30 slow pictures make the output smaller");
+            check(GeniePerf.overlayDimension(1260) == 1260, "the layer keeps its size");
+            check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "sparse when smaller");
+            smaller.setBoolean(null, false);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static void testOpeningHandoffFlatCheck() {

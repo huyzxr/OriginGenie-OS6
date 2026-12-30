@@ -597,11 +597,21 @@ public final class GeniePerf {
     }
 
     /**
-     * The overlay has the display's size in both modes, as in the original 1.8. GenieGl draws it
-     * without the launcher's RenderThread, so there is no need to shrink it to 0.75x any more.
+     * The overlay has the display's size, as in the original 1.8: GenieGl draws it without the
+     * launcher's RenderThread. Where GenieGl cannot run, the RenderThread draws again and needs the
+     * 0.75x overlay of 2.2.5.
      */
     public static int overlayDimension(int displayDim) {
-        return displayDim;
+        if (!optimized || !GenieGl.hasFailed() || displayDim <= MIN_SCALED_OVERLAY_DIM) {
+            return displayDim;
+        }
+        int scaled = Math.round(displayDim * OVERLAY_SCALE) & ~1;
+        return Math.max(2, Math.min(displayDim, scaled));
+    }
+
+    /** The display's refresh period as last seen. */
+    static long framePeriodNanos() {
+        return adpfTargetNanos;
     }
 
     /** GPU in-flight frame cap: 2 in Optimized mode, 5 (unlimited) in Original 1.8 mode. */
@@ -2323,12 +2333,28 @@ public final class GeniePerf {
     }
 
     /**
-     * Whether GenieSession captures the app again on this tick: the rule of the original 1.8 in both
-     * modes, so that the app keeps moving inside the effect while it opens.
+     * Whether GenieSession captures the app again on this tick: the rule of the original 1.8, so that
+     * the app keeps moving inside the effect while it opens. In Optimized mode on a phone that cannot
+     * afford it (GenieGl off, or its output made smaller) the sparser rule of 2.2.5 applies.
      */
     public static boolean shouldRecapture(
             boolean recapture, boolean opening, boolean seen, int ticks, float openness) {
-        return recapture || (opening && (ticks % 4) == 0);
+        if (!optimized || !(GenieGl.hasFailed() || GenieGl.isSmaller())) {
+            return recapture || (opening && (ticks % 4) == 0);
+        }
+        if (seen) {
+            if (recapture) return true;
+            if (!opening) return false;
+            int stride = openingRecaptureStride(adpfTargetNanos);
+            return ticks > 0 && (ticks % stride) == 0;
+        }
+        if (!opening) {
+            return recapture && (ticks <= 1 || (ticks % 4) == 0);
+        }
+        if (ticks <= 1) {
+            return true;
+        }
+        return (ticks % 4) == 0;
     }
 
     /**
