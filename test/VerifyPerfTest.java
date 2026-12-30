@@ -25,6 +25,7 @@ public final class VerifyPerfTest {
         testInAppUpdater();
         testSplashScreenToggle();
         testWorkspaceShiftFix();
+        testV224CleanOptimizations();
         System.out.println("ALL_PERF_TESTS_PASSED");
     }
 
@@ -269,13 +270,20 @@ public final class VerifyPerfTest {
         check(!GeniePerf.shouldRecapture(true, true, false, 3, 0.1f), "unseen tick 3 throttled despite recapture=true");
         check(GeniePerf.shouldRecapture(true, true, false, 4, 0.1f), "unseen tick 4 retry");
         check(GeniePerf.shouldRecapture(false, true, false, 8, 0.9f), "unseen still probes at high openness");
-        // Opening after seen: refreshes smoothly every 6 ticks (even at openness > 0.80) so
-        // OriginOS 6's appStatusBar fade (0->1 over ~350 ms) never freezes dimly inside Genie overlay
-        check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "seen tick 4 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "seen tick 6 recaptured");
-        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "seen tick 10 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "seen tick 12 still recaptures above 0.80");
-        check(GeniePerf.shouldRecapture(false, true, true, 18, 0.96f), "seen tick 18 still updates statusbar fade");
+        // Opening after seen: refresh-rate-aware ~90 ms cadence (60Hz->6, 90Hz->8, 120Hz->11, 144Hz->13)
+        GeniePerf.setAdpfTargetForTest(16_666_666L); // 60 Hz
+        check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "60Hz tick 4 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "60Hz tick 6 recaptured");
+        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "60Hz tick 10 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "60Hz tick 12 still recaptures above 0.80");
+        check(GeniePerf.shouldRecapture(false, true, true, 18, 0.96f), "60Hz tick 18 still updates statusbar fade");
+
+        GeniePerf.setAdpfTargetForTest(6_944_444L); // 144 Hz
+        check(!GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "144Hz tick 6 skipped (~41ms too frequent)");
+        check(!GeniePerf.shouldRecapture(false, true, true, 12, 0.6f), "144Hz tick 12 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 13, 0.6f), "144Hz tick 13 recaptured (~90ms)");
+        check(GeniePerf.shouldRecapture(false, true, true, 26, 0.92f), "144Hz tick 26 recaptured (~180ms)");
+        GeniePerf.setAdpfTargetForTest(8_333_333L); // restore 120 Hz default
     }
 
     private static void testOpeningHandoffFlatCheck() {
@@ -561,6 +569,96 @@ public final class VerifyPerfTest {
             GeniePerf.applyShift(null, Float.POSITIVE_INFINITY, 0.0f);
         }
         GeniePerf.setOptimized(true);
+    }
+
+    public static final class FakeCloseableBuf implements AutoCloseable {
+        int closeCount = 0;
+
+        @Override
+        public void close() {
+            closeCount++;
+        }
+    }
+
+    public static final class FakeScreenshotBuf {
+        final FakeCloseableBuf hb = new FakeCloseableBuf();
+        final FakeCloseableBuf mGainmap = new FakeCloseableBuf();
+
+        public Object getHardwareBuffer() {
+            return hb;
+        }
+
+        public android.graphics.Bitmap asBitmap() {
+            return null;
+        }
+    }
+
+    private static void testV224CleanOptimizations() {
+        // 1. Native HardwareBuffer & Gainmap deterministic close on LayerCapture.take() & SecureContent
+        try {
+            GeniePerf.setOptimized(true);
+            FakeScreenshotBuf s1 = new FakeScreenshotBuf();
+            java.lang.reflect.Method asBmp = FakeScreenshotBuf.class.getMethod("asBitmap");
+            GeniePerf.extractBitmapAndClose(s1, asBmp);
+            check(s1.hb.closeCount == 1, "Optimized extractBitmapAndClose closes HardwareBuffer once");
+            check(s1.mGainmap.closeCount == 1, "Optimized extractBitmapAndClose closes Gainmap once");
+
+            // SecureContent path closes directly regardless of mode
+            FakeScreenshotBuf s2 = new FakeScreenshotBuf();
+            GeniePerf.closeScreenshotBuffer(s2);
+            check(s2.hb.closeCount == 1 && s2.mGainmap.closeCount == 1, "closeScreenshotBuffer closes both");
+
+            // Original 1.8 mode preserves upstream behavior in extractBitmapAndClose
+            GeniePerf.setOptimized(false);
+            FakeScreenshotBuf s3 = new FakeScreenshotBuf();
+            GeniePerf.extractBitmapAndClose(s3, asBmp);
+            check(s3.hb.closeCount == 0 && s3.mGainmap.closeCount == 0, "Unoptimized leaves wrapper untouched");
+            GeniePerf.setOptimized(true);
+        } catch (Throwable t) {
+            throw new AssertionError("LayerCapture close test failed", t);
+        }
+
+        // 2. Refresh-rate-aware opening recapture stride (~90 ms)
+        check(GeniePerf.openingRecaptureStride(16_666_666L) == 6, "60Hz -> 6 ticks (~100ms)");
+        check(GeniePerf.openingRecaptureStride(11_111_111L) == 8, "90Hz -> 8 ticks (~89ms)");
+        check(GeniePerf.openingRecaptureStride(8_333_333L) == 11, "120Hz -> 11 ticks (~92ms)");
+        check(GeniePerf.openingRecaptureStride(6_944_444L) == 13, "144Hz -> 13 ticks (~90ms)");
+        check(GeniePerf.openingRecaptureStride(0L) == 11, "0 -> default 120Hz -> 11 ticks");
+
+        // 3. Linux /proc/self/task/*/stat nice parser (field 19, handles spaces & parens in comm)
+        String rtReal = "1234 (RenderThread) S 1 1 1 0 -1 4194368 100 0 0 0 50 10 0 0 16 -4 80 0 99999";
+        String rtHelper = "5678 (RenderThread) S 1 1 1 0 -1 4194368 100 0 0 0 50 10 0 0 20 0 80 0 99999";
+        String weirdComm = "9999 (Render (Thread) 2) S 1 1 1 0 -1 4194368 100 0 0 0 50 10 0 0 10 -10 80 0 99999";
+        check(GeniePerf.parseNiceFromProcStat(rtReal) == -4, "HWUI RenderThread nice=-4");
+        check(GeniePerf.parseNiceFromProcStat(rtHelper) == 0, "Helper RenderThread nice=0");
+        check(GeniePerf.parseNiceFromProcStat(weirdComm) == -10, "Weird comm with spaces/parens nice=-10");
+        check(GeniePerf.parseNiceFromProcStat(null) == 0, "null stat safe");
+        check(GeniePerf.parseNiceFromProcStat("bad") == 0, "malformed stat safe");
+
+        // 4. Main-thread Config cache (caches both active Config and null, invalidates on reload/TTL/mode)
+        GeniePerf.setOptimized(true);
+        GeniePerf.invalidateConfigCache();
+        Object fakeCfg = new Object();
+        check(GeniePerf.getCachedConfigAt(null, 1000L) == GeniePerf.CONFIG_CACHE_MISS, "cold miss");
+        GeniePerf.putCachedConfigAt(null, fakeCfg, 1000L);
+        check(GeniePerf.getCachedConfigAt(null, 1500L) == fakeCfg, "hit within TTL");
+        check(GeniePerf.getCachedConfigAt(null, 5999L) == fakeCfg, "hit at 4999ms");
+        check(GeniePerf.getCachedConfigAt(null, 6000L) == GeniePerf.CONFIG_CACHE_MISS, "miss at 5000ms TTL");
+        // Also caches null (Genie switched OFF) cleanly
+        GeniePerf.putCachedConfigAt(null, null, 7000L);
+        check(GeniePerf.getCachedConfigAt(null, 7500L) == null, "null config cached distinctly from MISS");
+        GeniePerf.invalidateConfigCache();
+        check(GeniePerf.getCachedConfigAt(null, 7600L) == GeniePerf.CONFIG_CACHE_MISS, "invalidated cleanly");
+        // Unoptimized mode bypasses Config cache
+        GeniePerf.putCachedConfigAt(null, fakeCfg, 8000L);
+        GeniePerf.setOptimized(false);
+        check(GeniePerf.getCachedConfigAt(null, 8100L) == GeniePerf.CONFIG_CACHE_MISS, "Unoptimized bypasses Config cache");
+
+        // 5. Invisible VSync pause flag & safe resume no-op
+        check(!GeniePerf.shouldPauseInvisibleVsync(), "Unoptimized does not pause invisible VSync");
+        GeniePerf.setOptimized(true);
+        check(GeniePerf.shouldPauseInvisibleVsync(), "Optimized pauses invisible VSync");
+        GeniePerf.resumeVsyncOnRender(null);
     }
 
     private static void check(boolean cond, String msg) {

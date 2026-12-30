@@ -244,8 +244,11 @@ hook_patch = """    .line 18
     goto :goto_1"""
 h_src = h_src.replace(hook_anchor, hook_patch, 1)
 
-# 1d4b. Debounce XSharedPreferences.hasFileChanged() + sync live A/B engine mode
-prefs_anchor = """    .line 33
+# 1d4b. Debounce XSharedPreferences.hasFileChanged(), sync live A/B engine mode, and cache active Config
+prefs_anchor = """.method private static final install$lambda$0(Lde/robv/android/xposed/XSharedPreferences;)Lio/github/genie/originos/Config;
+    .locals 1
+
+    .line 33
     invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->hasFileChanged()Z
 
     move-result v0
@@ -258,9 +261,19 @@ prefs_anchor = """    .line 33
     :cond_0
     sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;
 
-    check-cast p0, Landroid/content/SharedPreferences;"""
-assert h_src.count(prefs_anchor) == 1, "HookEntry prefs hasFileChanged anchor not uniquely found"
-prefs_patch = """    .line 33
+    check-cast p0, Landroid/content/SharedPreferences;
+
+    invoke-virtual {v0, p0}, Lio/github/genie/originos/Config$Companion;->active(Landroid/content/SharedPreferences;)Lio/github/genie/originos/Config;
+
+    move-result-object p0
+
+    return-object p0
+.end method"""
+assert h_src.count(prefs_anchor) == 1, "HookEntry prefs install$lambda$0 anchor not uniquely found"
+prefs_patch = """.method private static final install$lambda$0(Lde/robv/android/xposed/XSharedPreferences;)Lio/github/genie/originos/Config;
+    .locals 2
+
+    .line 33
     invoke-static {}, Lio/github/genie/originos/GeniePerf;->shouldCheckPrefs()Z
 
     move-result v0
@@ -275,13 +288,37 @@ prefs_patch = """    .line 33
 
     invoke-virtual {p0}, Lde/robv/android/xposed/XSharedPreferences;->reload()V
 
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->invalidateConfigCache()V
+
     .line 34
     :cond_0
     check-cast p0, Landroid/content/SharedPreferences;
 
     invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->syncFromPrefs(Landroid/content/SharedPreferences;)V
 
-    sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;"""
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->getCachedConfig(Landroid/content/SharedPreferences;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    sget-object v1, Lio/github/genie/originos/GeniePerf;->CONFIG_CACHE_MISS:Ljava/lang/Object;
+
+    if-eq v0, v1, :cond_miss
+
+    check-cast v0, Lio/github/genie/originos/Config;
+
+    return-object v0
+
+    :cond_miss
+    sget-object v0, Lio/github/genie/originos/Config;->Companion:Lio/github/genie/originos/Config$Companion;
+
+    invoke-virtual {v0, p0}, Lio/github/genie/originos/Config$Companion;->active(Landroid/content/SharedPreferences;)Lio/github/genie/originos/Config;
+
+    move-result-object v1
+
+    invoke-static {p0, v1}, Lio/github/genie/originos/GeniePerf;->putCachedConfig(Landroid/content/SharedPreferences;Ljava/lang/Object;)V
+
+    return-object v1
+.end method"""
 hook_path.write_text(h_src.replace(prefs_anchor, prefs_patch, 1), encoding="utf-8")
 
 hs_path = apk_dir / "smali/io/github/genie/originos/HomeStore.smali"
@@ -1264,6 +1301,45 @@ has_content_new = """.method private final hasContent(Landroid/graphics/Bitmap;)
 lc2_src, hc_n = has_content_old.subn(has_content_new, lc2_src)
 assert hc_n == 1, f"Expected 1 LayerCapture.hasContent replacement, got {hc_n}"
 
+lc2_asbmp_old = """    .line 33
+    iget-object p2, p0, Lio/github/genie/originos/LayerCapture;->asBitmap:Ljava/lang/reflect/Method;
+
+    new-array p3, v2, [Ljava/lang/Object;
+
+    invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+
+    instance-of p2, p1, Landroid/graphics/Bitmap;
+
+    if-eqz p2, :cond_2
+
+    check-cast p1, Landroid/graphics/Bitmap;
+
+    goto :goto_0
+
+    :cond_2
+    move-object p1, v1
+
+    :goto_0"""
+lc2_asbmp_new = """    .line 33
+    iget-object p2, p0, Lio/github/genie/originos/LayerCapture;->asBitmap:Ljava/lang/reflect/Method;
+
+    invoke-static {p1, p2}, Lio/github/genie/originos/GeniePerf;->extractBitmapAndClose(Ljava/lang/Object;Ljava/lang/reflect/Method;)Landroid/graphics/Bitmap;
+
+    move-result-object p1"""
+assert lc2_src.count(lc2_asbmp_old) == 1, "LayerCapture asBitmap anchor not uniquely found"
+lc2_src = lc2_src.replace(lc2_asbmp_old, lc2_asbmp_new, 1)
+
+lc2_secure_old = """    :cond_6
+    new-instance p0, Lio/github/genie/originos/LayerCapture$SecureContent;"""
+lc2_secure_new = """    :cond_6
+    invoke-static {p1}, Lio/github/genie/originos/GeniePerf;->closeScreenshotBuffer(Ljava/lang/Object;)V
+
+    new-instance p0, Lio/github/genie/originos/LayerCapture$SecureContent;"""
+assert lc2_src.count(lc2_secure_old) == 1, "LayerCapture SecureContent anchor not uniquely found"
+lc2_src = lc2_src.replace(lc2_secure_old, lc2_secure_new, 1)
+
 lc2_reject_anchor = """    :cond_4
     return-object v1
 
@@ -1703,10 +1779,22 @@ gs_show_new = """    iget-boolean v1, p0, Lio/github/genie/originos/GenieSession
 assert gs_src.count(gs_show_old) == 1, "GenieSession.show invisible guard anchor not uniquely found"
 gs_src = gs_src.replace(gs_show_old, gs_show_new, 1)
 
-gs_settle_call_old = """    .line 244
+gs_settle_call_old = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    if-eqz v0, :cond_a
+
+    goto :goto_2
+
+    .line 244
     :cond_a
     iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z"""
-gs_settle_call_new = """    .line 244
+gs_settle_call_new = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    if-eqz v0, :cond_a
+
+    goto :cond_invisible_pause
+
+    .line 244
     :cond_a
     if-eqz v9, :cond_settle_done
 
@@ -1716,12 +1804,154 @@ gs_settle_call_new = """    .line 244
 
     if-eqz v0, :cond_settle_done
 
-    goto :goto_2
+    :cond_invisible_pause
+    invoke-static {}, Lio/github/genie/originos/GeniePerf;->shouldPauseInvisibleVsync()Z
+
+    move-result v0
+
+    if-eqz v0, :goto_2
+
+    return-void
 
     :cond_settle_done
     iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z"""
 assert gs_src.count(gs_settle_call_old) == 1, "GenieSession.onVsync settleOpening call anchor not uniquely found"
 gs_src = gs_src.replace(gs_settle_call_old, gs_settle_call_new, 1)
+
+gs_rev_old = """.method public final reverse(ZLio/github/genie/originos/LegSpec;)V
+    .locals 2
+
+    .line 177
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    .line 178
+    :try_start_0
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    if-nez p2, :cond_0
+
+    sget-object p2, Lio/github/genie/originos/LegSpec;->Companion:Lio/github/genie/originos/LegSpec$Companion;
+
+    invoke-virtual {p2, p1}, Lio/github/genie/originos/LegSpec$Companion;->default(Z)Lio/github/genie/originos/LegSpec;
+
+    move-result-object p2
+
+    :cond_0
+    invoke-virtual {v1, p1, p2}, Lio/github/genie/originos/WindowMotion;->reverse(ZLio/github/genie/originos/LegSpec;)V
+
+    const/4 p1, 0x1
+
+    .line 179
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->turned:Z
+
+    .line 180
+    iget-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    if-eqz p1, :cond_1
+
+    const/4 p1, 0x0
+
+    .line 181
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    .line 182
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    .line 183
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->covering:Z
+
+    .line 185
+    :cond_1
+    sget-object p0, Lkotlin/Unit;->INSTANCE:Lkotlin/Unit;
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 177
+    monitor-exit v0
+
+    return-void
+
+    :catchall_0
+    move-exception p0
+
+    monitor-exit v0
+
+    throw p0
+.end method"""
+gs_rev_new = """.method public final reverse(ZLio/github/genie/originos/LegSpec;)V
+    .locals 3
+
+    .line 177
+    iget-object v0, p0, Lio/github/genie/originos/GenieSession;->lock:Ljava/lang/Object;
+
+    monitor-enter v0
+
+    .line 178
+    :try_start_0
+    iget-object v1, p0, Lio/github/genie/originos/GenieSession;->track:Lio/github/genie/originos/WindowMotion;
+
+    if-nez p2, :cond_0
+
+    sget-object p2, Lio/github/genie/originos/LegSpec;->Companion:Lio/github/genie/originos/LegSpec$Companion;
+
+    invoke-virtual {p2, p1}, Lio/github/genie/originos/LegSpec$Companion;->default(Z)Lio/github/genie/originos/LegSpec;
+
+    move-result-object p2
+
+    :cond_0
+    invoke-virtual {v1, p1, p2}, Lio/github/genie/originos/WindowMotion;->reverse(ZLio/github/genie/originos/LegSpec;)V
+
+    const/4 p1, 0x1
+
+    .line 179
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->turned:Z
+
+    .line 180
+    const/4 v2, 0x0
+
+    iget-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    if-eqz p1, :cond_1
+
+    const/4 p1, 0x0
+
+    .line 181
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->leaving:Z
+
+    .line 182
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->invisible:Z
+
+    .line 183
+    iput-boolean p1, p0, Lio/github/genie/originos/GenieSession;->covering:Z
+
+    const/4 v2, 0x1
+
+    .line 185
+    :cond_1
+    :try_end_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    .line 177
+    monitor-exit v0
+
+    if-eqz v2, :cond_done
+
+    invoke-static {p0}, Lio/github/genie/originos/GeniePerf;->resumeVsyncOnRender(Landroid/view/Choreographer$VsyncCallback;)V
+
+    :cond_done
+    return-void
+
+    :catchall_0
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
+.end method"""
+assert gs_src.count(gs_rev_old) == 1, "GenieSession.reverse anchor not uniquely found"
+gs_src = gs_src.replace(gs_rev_old, gs_rev_new, 1)
 
 gs_settle_method = """
 
@@ -2542,8 +2772,8 @@ for sub, hex_val in (("values", "#f2f2f2"), ("values-night", "#000000")):
     )
 
 # 3. Bump version metadata cleanly (supports CI override via APP_VERSION / APP_VERSION_CODE)
-app_version = os.environ.get("APP_VERSION", "2.2.3-os56").strip()
-app_version_code = os.environ.get("APP_VERSION_CODE", "20203").strip()
+app_version = os.environ.get("APP_VERSION", "2.2.4-os56").strip()
+app_version_code = os.environ.get("APP_VERSION_CODE", "20204").strip()
 yml = yml_path.read_text(encoding="utf-8")
 yml = re.sub(r"versionCode:\s*\d+\b", f"versionCode: {app_version_code}", yml)
 yml = re.sub(r"versionName:\s*[^\s]+", f"versionName: {app_version}", yml)

@@ -1,5 +1,6 @@
 package io.github.genie.originos;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -31,6 +32,7 @@ import java.io.FileReader;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -75,8 +77,12 @@ public final class GeniePerf {
     private static final double MAX_SLEW_SEC = 0.0005d;
 
     private static final long PREFS_DEBOUNCE_MS = 250L;
+    private static final long CONFIG_CACHE_TTL_MS = 5_000L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
     private static final long BITMAP_RETIRE_DELAY_MS = 220L;
+    private static final double OPENING_RECAPTURE_INTERVAL_NS = 90_000_000.0d; // ~90 ms
+    private static final int MIN_OPENING_RECAPTURE_STRIDE = 6;
+    private static final int MAX_OPENING_RECAPTURE_STRIDE = 14;
     private static final long DEFAULT_FRAME_PERIOD_NS = 8_333_333L; // 120 Hz
     private static final long MIN_FRAME_PERIOD_NS = 6_000_000L;     // ~166 Hz
     private static final long MAX_FRAME_PERIOD_NS = 17_000_000L;    // ~59 Hz
@@ -378,6 +384,19 @@ public final class GeniePerf {
     private static volatile MethodHandle cachedProgressHandle;
     private static volatile boolean progressHandleDirect;
 
+    // Launcher Main Thread Config cache (eliminates 12x SystemProperties reflection per app tap)
+    public static final Object CONFIG_CACHE_MISS = new Object();
+    private static final Object CONFIG_CACHE_LOCK = new Object();
+    private static SharedPreferences cachedConfigPrefs;
+    private static Object cachedConfigValue;
+    private static boolean configCached;
+    private static long cachedConfigAtMs;
+
+    // Cached ScreenshotHardwareBuffer reflection handles (eliminates HardwareBuffer CloseGuard leaks)
+    private static volatile Class<?> cachedShotBufClass;
+    private static volatile Method cachedGetHbMethod;
+    private static volatile Field cachedGainmapField;
+
     // 16x16 GPU-downscaled LayerCapture.hasContent() probe state (capture thread)
     private static final Object PROBE_LOCK = new Object();
     private static boolean probeFailed;
@@ -411,6 +430,7 @@ public final class GeniePerf {
     public static void setOptimized(boolean enabled) {
         if (enabled == optimized) return;
         optimized = enabled;
+        invalidateConfigCache();
         applyWorkerPriorities(enabled);
         if (!enabled) {
             synchronized (ADPF_LOCK) {
@@ -740,8 +760,10 @@ public final class GeniePerf {
     }
 
     /**
-     * Discovers this process's HWUI RenderThread kernel TID via standard /proc/self/task
-     * (unprivileged, same-process read) so ADPF boosts the actual GPU command-submission thread.
+     * Discovers this process's true HWUI RenderThread kernel TID via standard /proc/self/task.
+     * On vivo/OriginOS launchers, helper threads can also be named "RenderThread" at nice=0
+     * while the real HWUI RenderThread runs at nice=-4/-10. Picking the lowest nice value
+     * (tie-broken by lowest TID) guarantees ADPF boosts the real GPU submission thread.
      */
     private static int findRenderThreadTid() {
         int cached = hwuiRenderTid;
@@ -750,21 +772,62 @@ public final class GeniePerf {
             File taskDir = new File("/proc/self/task");
             File[] entries = taskDir.listFiles();
             if (entries == null) return 0;
+            int bestTid = 0;
+            int bestNice = Integer.MAX_VALUE;
             for (File entry : entries) {
                 File commFile = new File(entry, "comm");
                 try (BufferedReader br = new BufferedReader(new FileReader(commFile))) {
                     String comm = br.readLine();
                     if (comm != null && "RenderThread".equals(comm.trim())) {
                         int tid = Integer.parseInt(entry.getName());
-                        if (tid > 0) {
-                            hwuiRenderTid = tid;
-                            return tid;
+                        if (tid <= 0) continue;
+                        int nice = readThreadNice(entry);
+                        if (bestTid == 0 || nice < bestNice || (nice == bestNice && tid < bestTid)) {
+                            bestTid = tid;
+                            bestNice = nice;
                         }
                     }
                 } catch (Throwable ignored) {
                 }
             }
+            if (bestTid > 0) {
+                hwuiRenderTid = bestTid;
+                return bestTid;
+            }
         } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    private static int readThreadNice(File taskEntry) {
+        try (BufferedReader br = new BufferedReader(new FileReader(new File(taskEntry, "stat")))) {
+            return parseNiceFromProcStat(br.readLine());
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    /** Parses field 19 (nice value) from a Linux /proc/.../stat line, safely skipping comm. */
+    static int parseNiceFromProcStat(String statLine) {
+        if (statLine == null) return 0;
+        int rp = statLine.lastIndexOf(')');
+        if (rp < 0 || rp + 2 >= statLine.length()) return 0;
+        int fieldIdx = 0; // 0 = field 3 (state), 16 = field 19 (nice)
+        int i = rp + 2;
+        int n = statLine.length();
+        while (i < n) {
+            while (i < n && statLine.charAt(i) == ' ') i++;
+            if (i >= n) break;
+            int start = i;
+            while (i < n && statLine.charAt(i) != ' ') i++;
+            if (fieldIdx == 16) {
+                try {
+                    return Integer.parseInt(statLine.substring(start, i));
+                } catch (Throwable ignored) {
+                    return 0;
+                }
+            }
+            fieldIdx++;
         }
         return 0;
     }
@@ -1189,6 +1252,150 @@ public final class GeniePerf {
 
     static void resetPrefsDebounceForTest() {
         lastPrefsCheckMs = 0L;
+    }
+
+    /** Invalidates the Main-Thread Config cache immediately when XSharedPreferences reloads. */
+    public static void invalidateConfigCache() {
+        synchronized (CONFIG_CACHE_LOCK) {
+            configCached = false;
+            cachedConfigPrefs = null;
+            cachedConfigValue = null;
+            cachedConfigAtMs = 0L;
+        }
+    }
+
+    /**
+     * Returns the cached active Config (which may legitimately be null when Genie is switched off),
+     * or CONFIG_CACHE_MISS if the cache is cold, expired, disabled (Unoptimized mode), or
+     * system animators have been toggled off.
+     */
+    public static Object getCachedConfig(SharedPreferences prefs) {
+        if (!optimized) return CONFIG_CACHE_MISS;
+        if (!areAnimatorsEnabledSafe()) return CONFIG_CACHE_MISS;
+        return getCachedConfigAt(prefs, SystemClock.elapsedRealtime());
+    }
+
+    static Object getCachedConfigAt(SharedPreferences prefs, long nowMs) {
+        if (!optimized) return CONFIG_CACHE_MISS;
+        synchronized (CONFIG_CACHE_LOCK) {
+            if (!configCached || cachedConfigPrefs != prefs) {
+                return CONFIG_CACHE_MISS;
+            }
+            if (nowMs < cachedConfigAtMs || (nowMs - cachedConfigAtMs) >= CONFIG_CACHE_TTL_MS) {
+                return CONFIG_CACHE_MISS;
+            }
+            return cachedConfigValue;
+        }
+    }
+
+    /** Stores the active Config result on the Launcher Main Thread for up to 5 s (until reload). */
+    public static void putCachedConfig(SharedPreferences prefs, Object config) {
+        if (!optimized) return;
+        putCachedConfigAt(prefs, config, SystemClock.elapsedRealtime());
+    }
+
+    static void putCachedConfigAt(SharedPreferences prefs, Object config, long nowMs) {
+        if (!optimized) return;
+        synchronized (CONFIG_CACHE_LOCK) {
+            cachedConfigPrefs = prefs;
+            cachedConfigValue = config;
+            cachedConfigAtMs = nowMs;
+            configCached = true;
+        }
+    }
+
+    private static boolean areAnimatorsEnabledSafe() {
+        try {
+            return ValueAnimator.areAnimatorsEnabled();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /**
+     * Extracts the Hardware Bitmap from ScreenCapture$ScreenshotHardwareBuffer and immediately
+     * closes its wrapper HardwareBuffer & optional Gainmap in Optimized mode (Bitmap.wrapHardwareBuffer
+     * holds its own native AHardwareBuffer refcount, so closing the wrapper eliminates CloseGuard
+     * leaks and NativeAlloc GC hitches during consecutive app opens/closes).
+     */
+    public static Bitmap extractBitmapAndClose(Object screenshotBuf, Method asBitmapMethod) throws Throwable {
+        if (screenshotBuf == null || asBitmapMethod == null) return null;
+        try {
+            Object obj = asBitmapMethod.invoke(screenshotBuf);
+            return (obj instanceof Bitmap) ? (Bitmap) obj : null;
+        } finally {
+            if (optimized) {
+                closeScreenshotBuffer(screenshotBuf);
+            }
+        }
+    }
+
+    /** Safely closes ScreenshotHardwareBuffer's native HardwareBuffer & optional Gainmap handles. */
+    public static void closeScreenshotBuffer(Object screenshotBuf) {
+        if (screenshotBuf == null) return;
+        try {
+            Class<?> cls = screenshotBuf.getClass();
+            Method getHb = cachedGetHbMethod;
+            Field gainmapF = cachedGainmapField;
+            if (cachedShotBufClass != cls) {
+                try {
+                    getHb = cls.getMethod("getHardwareBuffer");
+                } catch (Throwable ignored) {
+                    getHb = null;
+                }
+                try {
+                    gainmapF = cls.getDeclaredField("mGainmap");
+                    gainmapF.setAccessible(true);
+                } catch (Throwable ignored) {
+                    gainmapF = null;
+                }
+                cachedGetHbMethod = getHb;
+                cachedGainmapField = gainmapF;
+                cachedShotBufClass = cls;
+            }
+            if (getHb != null) {
+                closeBufferObj(getHb.invoke(screenshotBuf));
+            }
+            if (gainmapF != null) {
+                closeBufferObj(gainmapF.get(screenshotBuf));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void closeBufferObj(Object obj) {
+        if (obj == null) return;
+        try {
+            if (obj instanceof HardwareBuffer) {
+                HardwareBuffer hb = (HardwareBuffer) obj;
+                if (!hb.isClosed()) {
+                    hb.close();
+                }
+            } else if (obj instanceof AutoCloseable) {
+                ((AutoCloseable) obj).close();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Returns true in Optimized mode so invisible settled sessions stop 144 Hz ghost Choreographer ticks. */
+    public static boolean shouldPauseInvisibleVsync() {
+        return optimized;
+    }
+
+    /** Resumes Choreographer VSync callbacks cleanly on the genie render thread on mid-flight reverse(). */
+    public static void resumeVsyncOnRender(Choreographer.VsyncCallback callback) {
+        if (callback == null) return;
+        Handler rh = renderHandler;
+        if (rh == null) return;
+        rh.post(() -> {
+            try {
+                Choreographer ch = Choreographer.getInstance();
+                ch.removeVsyncCallback(callback);
+                ch.postVsyncCallback(callback);
+            } catch (Throwable ignored) {
+            }
+        });
     }
 
     /**
@@ -1882,10 +2089,28 @@ public final class GeniePerf {
     }
 
     /**
+     * Computes the refresh-rate-aware opening recapture tick stride targeting ~90 ms between
+     * SurfaceFlinger layer recaptures (60 Hz -> 6, 90 Hz -> 8, 120 Hz -> 11, 144 Hz -> 13),
+     * cutting SurfaceFlinger compositor stalls by >50% on 120/144 Hz displays while keeping
+     * continuous StatusBar fade updates intact.
+     */
+    static int openingRecaptureStride(long periodNanos) {
+        long period = clampFramePeriod(periodNanos);
+        int stride = (int) Math.round(OPENING_RECAPTURE_INTERVAL_NS / (double) period);
+        if (stride < MIN_OPENING_RECAPTURE_STRIDE) return MIN_OPENING_RECAPTURE_STRIDE;
+        if (stride > MAX_OPENING_RECAPTURE_STRIDE) return MAX_OPENING_RECAPTURE_STRIDE;
+        return stride;
+    }
+
+    static void setAdpfTargetForTest(long periodNanos) {
+        adpfTargetNanos = clampFramePeriod(periodNanos);
+    }
+
+    /**
      * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
      * - Original 1.8 mode (!optimized): exact upstream rule `recapture || (opening && ticks % 4 == 0)`.
-     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; smooth every-6-tick
-     *   refresh while opening & seen; zero extra captures while closing & seen.
+     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; refresh-rate-aware
+     *   ~90 ms cadence while opening & seen; zero extra captures while closing & seen.
      */
     public static boolean shouldRecapture(
             boolean recapture, boolean opening, boolean seen, int ticks, float openness) {
@@ -1895,7 +2120,8 @@ public final class GeniePerf {
         if (seen) {
             if (recapture) return true;
             if (!opening) return false;
-            return ticks > 0 && (ticks % 6) == 0;
+            int stride = openingRecaptureStride(adpfTargetNanos);
+            return ticks > 0 && (ticks % stride) == 0;
         }
         if (!opening) {
             return recapture && (ticks <= 1 || (ticks % 4) == 0);
