@@ -719,13 +719,12 @@ public final class AuthorGitHub {
             int y = i < b.length ? b[i] : 0;
             if (x != y) return x > y;
         }
-        // A trial build ("3.0.0-thu1") comes before the release with the same number.
-        return installed != null && installed.contains("-thu") && a.length > 0;
+        return false;
     }
 
     private static int[] parseVersion(String raw) {
         if (raw == null) return new int[0];
-        String base = raw.replaceFirst("-.*$", "");
+        String base = raw.replaceFirst("(?i)-os\\d+.*$", "");
         String cleaned = base.replaceAll("[^0-9.]", "");
         if (cleaned.isEmpty()) return new int[0];
         String[] parts = cleaned.split("\\.");
