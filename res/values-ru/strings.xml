@@ -71,4 +71,11 @@
     <string name="splash_toast_on">SplashScreen включён (синхронизировано с параметрами разработчика)</string>
     <string name="splash_toast_fail">Не удалось переключить SplashScreen автоматически. Включите модуль в LSPosed (и перезапустите лаунчер), выдайте root или измените вручную в параметрах разработчика.</string>
     <string name="splash_dev_fail">Сначала включите параметры разработчика в Настройках &gt; О телефоне.</string>
+    <string name="engine_mode_title">Режим анимации</string>
+    <string name="engine_mode_orig">Без оптимизации</string>
+    <string name="engine_mode_opt">С оптимизацией</string>
+    <string name="engine_mode_desc_opt">Включено: с оптимизацией. Анимация плавнее и не пропадает, если провести по главному экрану во время закрытия приложения.</string>
+    <string name="engine_mode_desc_orig">Включено: без оптимизации. Исходная анимация 1.8 без изменений.</string>
+    <string name="engine_toast_opt">Включён режим с оптимизацией. Откройте или закройте приложение.</string>
+    <string name="engine_toast_orig">Включён режим без оптимизации. Откройте или закройте приложение.</string>
 </resources>

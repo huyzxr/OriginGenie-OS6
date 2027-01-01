@@ -15,8 +15,8 @@ BT="${BUILD_TOOLS_DIR:-$(find "$SDK/build-tools" -maxdepth 1 -mindepth 1 -type d
 ANDROID_JAR="${ANDROID_JAR:-$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -n 1)}"
 RES_JAR="${RES_JAR:-$SDK/platforms/android-28/android.jar}"
 
-export APP_VERSION="${APP_VERSION:-3.0.0-os56}"
-export APP_VERSION_CODE="${APP_VERSION_CODE:-30000}"
+export APP_VERSION="${APP_VERSION:-3.1.0-os56}"
+export APP_VERSION_CODE="${APP_VERSION_CODE:-30100}"
 APK_NAME="${APK_NAME:-OriginGenie-3.0.0-OS5-6-7.apk}"
 
 BUILD="$ROOT/build"
@@ -46,6 +46,9 @@ cp "$BUILD"/os6_smali/smali/io/github/genie/originos/Os6Contract*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AuthorGitHub*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/InAppUpdater*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/UpdateFileProvider*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/EngineSwitch*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/EngineModeToggle*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/Flow*.smali \
    "$BUILD/apk/smali/io/github/genie/originos/"
 
 echo "[4/6] Patching smali, resources & manifest ($APP_VERSION / code $APP_VERSION_CODE)..."

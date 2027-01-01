@@ -71,4 +71,11 @@
     <string name="splash_toast_on">Đã bật SplashScreen (đã đồng bộ Cài đặt nhà phát triển)</string>
     <string name="splash_toast_fail">Không thể tự đổi SplashScreen. Hãy bật mô-đun trong LSPosed (và buộc dừng launcher), cấp quyền root, hoặc tắt trong Cài đặt nhà phát triển.</string>
     <string name="splash_dev_fail">Hãy bật Cài đặt nhà phát triển trong Cài đặt &gt; Giới thiệu điện thoại trước.</string>
+    <string name="engine_mode_title">Chế độ hiệu ứng</string>
+    <string name="engine_mode_orig">Chưa tối ưu</string>
+    <string name="engine_mode_opt">Đã tối ưu</string>
+    <string name="engine_mode_desc_opt">Đang dùng: Đã tối ưu. Hiệu ứng chạy mượt hơn và không bị mất khi bạn vuốt màn hình chính lúc đang đóng ứng dụng.</string>
+    <string name="engine_mode_desc_orig">Đang dùng: Chưa tối ưu. Hiệu ứng gốc 1.8, giữ nguyên không chỉnh sửa.</string>
+    <string name="engine_toast_opt">Đã bật Đã tối ưu. Mở hoặc đóng một ứng dụng để xem.</string>
+    <string name="engine_toast_orig">Đã bật Chưa tối ưu. Mở hoặc đóng một ứng dụng để xem.</string>
 </resources>

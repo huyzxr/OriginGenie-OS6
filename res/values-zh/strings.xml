@@ -71,4 +71,11 @@
     <string name="splash_toast_on">已开启 SplashScreen（已与开发者选项同步）</string>
     <string name="splash_toast_fail">无法自动切换 SplashScreen。请在 LSPosed 中启用模块并重启桌面、授予 Root 权限，或在开发者选项中手动关闭。</string>
     <string name="splash_dev_fail">请先在系统设置 &gt; 关于手机中开启开发者选项。</string>
+    <string name="engine_mode_title">动画模式</string>
+    <string name="engine_mode_orig">未优化</string>
+    <string name="engine_mode_opt">已优化</string>
+    <string name="engine_mode_desc_opt">当前：已优化。动画更流畅，关闭应用时滑动桌面，动画也不会消失。</string>
+    <string name="engine_mode_desc_orig">当前：未优化。原版 1.8 动画，保持原样。</string>
+    <string name="engine_toast_opt">已切换到“已优化”，打开或关闭应用即可查看。</string>
+    <string name="engine_toast_orig">已切换到“未优化”，打开或关闭应用即可查看。</string>
 </resources>

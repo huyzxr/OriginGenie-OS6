@@ -102,7 +102,7 @@ jobs:
           chmod +x build.sh
           ./build.sh upstream/OriginGenie-1.8.apk
 
-      - name: Check the port (tests, and the animation is still the one of 1.8)
+      - name: Check the port (tests, and the Unoptimized animation is still the one of 1.8)
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -113,6 +113,12 @@ jobs:
             test/VerifyPortTest.java
           java -Xverify:none -cp "build/test_classes:build/classes:build/stubs:$ANDROID_JAR" \
             io.github.genie.originos.VerifyPortTest
+          mkdir -p build/fake_classes
+          javac -Xlint:all,-options,-classfile -source 17 -target 17 \
+            -cp "$ANDROID_JAR:build/stubs:build/classes" -d build/fake_classes \
+            $(find test/fake -name '*.java') test/VerifyEngineSwitchTest.java
+          java -Xverify:none -cp "build/fake_classes:build/classes:build/stubs:$ANDROID_JAR" \
+            io.github.genie.originos.VerifyEngineSwitchTest
           apktool d -q -f -r -o build/check_original upstream/OriginGenie-1.8.apk
           apktool d -q -f -r -o build/check_built "dist/${{ steps.meta.outputs.apk_name }}"
           python3 test/verify_engine_unchanged.py build/check_original build/check_built
@@ -130,7 +136,7 @@ jobs:
             ### 📦 Universal APK (China OriginOS 5/6/7 & Global OriginOS 6)
             - **`${{ steps.meta.outputs.apk_name }}`** (`versionName=${{ steps.meta.outputs.app_version }}`, `versionCode=${{ steps.meta.outputs.version_code }}`)
             - Hỗ trợ tự động cả ROM Nội địa (`com.bbk.launcher2` · OriginOS 5/6/7) & ROM Quốc tế (`com.android.launcher3` · OriginOS 6 Global `16.0.0.830`) trong 1 file APK duy nhất.
-            - Phần hiệu ứng giữ nguyên như bản gốc OriginGenie 1.8. Phần tối ưu và mục "Chế độ động cơ" của các bản 2.x đã được bỏ.
+            - Mục "Chế độ hiệu ứng" có hai nút. "Chưa tối ưu": hiệu ứng gốc OriginGenie 1.8, giữ nguyên. "Đã tối ưu" (mặc định): phần chạy hiệu ứng được viết mới từ đầu, ít lỡ khung hình hơn và hiệu ứng đóng không biến mất khi vuốt màn hình chính.
             - Hỗ trợ cập nhật trực tiếp ngay trong ứng dụng OriginGenie.
           files: |
             dist/${{ steps.meta.outputs.apk_name }}

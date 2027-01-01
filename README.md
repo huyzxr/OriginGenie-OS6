@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **Tự động hook ROM Nội địa &amp; Quốc tế** | Một APK duy nhất tự nhận diện đúng tên gói &amp; engine launcher: máy Nội địa (`com.bbk.launcher2` · OriginOS 5/6/7) tự hook nhánh Nội địa, máy Quốc tế (`com.android.launcher3` · OriginOS 6 Global `16.0.0.830`) tự hook nhánh Quốc tế (`gdt.gdm` / `gdh.gdj` + tự dò từ điển R8 `gda..gdz`), đồng thời tự cập nhật phạm vi LSPosed, `HomeStore` và nút Buộc dừng launcher cho cả 2 gói. |
 | 🌊 **Hiệu ứng Genie mượt mà** | Biến dạng cửa sổ theo đường cong Bézier khi mở/đóng ứng dụng, hỗ trợ đảo chiều mượt khi vuốt ngắt quãng giữa chừng. |
-| 🧬 **Đúng hiệu ứng gốc 1.8** | Từ v3.0.0 module được làm lại từ bản gốc OriginGenie 1.8: phần vẽ và chạy hiệu ứng giữ nguyên, chỉ thêm phần port, màn hình cài đặt và một chỗ chặn lỗi văng launcher. Mỗi bản phát hành đều được tự động so với bản gốc (`test/verify_engine_unchanged.py`). |
+| 🧬 **Hai chế độ: Chưa tối ưu &amp; Đã tối ưu** | **Chưa tối ưu** là hiệu ứng gốc OriginGenie 1.8, giữ nguyên và được tự động so với bản gốc ở mỗi bản phát hành (`test/verify_engine_unchanged.py`). **Đã tối ưu** (mặc định) là phần chạy hiệu ứng viết mới từ đầu: cùng hình dáng, ít lỡ khung hình hơn, và hiệu ứng đóng không biến mất khi vuốt màn hình chính; nếu gặp lỗi trên máy, module tự dùng lại hiệu ứng gốc. Đổi ngay trong app, không cần khởi động lại launcher. |
 | ✨ **Gợi ý &amp; Công tắc SplashScreen đồng bộ 2 chiều** | Tích hợp lưu ý khuyên tắt **SplashScreen** để hiệu ứng mở ứng dụng Genie liền mạch và đẹp hơn, kèm công tắc bật/tắt ngay trong app đồng bộ trực tiếp 2 chiều với khóa `splash_screen_use_legacy_v2` trong **Cài đặt nhà phát triển** (hỗ trợ cả không cần Root qua launcher đã hook lẫn Root `su`) và nút mở nhanh Cài đặt nhà phát triển. |
 | 🎛️ **4 preset &amp; thanh trượt chi tiết** | Chọn nhanh **Nhẹ nhàng / Tiêu chuẩn / Nhanh gọn / Nổi bật** hoặc chỉnh riêng tốc độ, độ cong, độ kéo giãn, độ cao bật về và bo góc kèm bản xem trước trực tiếp. |
 | 🔄 **Buộc dừng launcher 1 chạm** | Nút buộc dừng `com.bbk.launcher2` tích hợp ngay trong app với cơ chế 2 lớp (Root `su` → Broadcast xác thực danh tính `setShareIdentityEnabled(true)` sang launcher đã hook), sau đó tự quay về màn hình chính. |
@@ -50,7 +50,7 @@ ROM Nội địa dùng gói `com.bbk.launcher2`, trong khi **OriginOS 6 Quốc t
 
 ## 📥 Cài đặt
 
-1. Tải **`OriginGenie-3.0.0-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
+1. Tải **`OriginGenie-3.1.0-OS5-6-7.apk`** ở [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) và cài đặt.
 2. Mở **LSPosed → Mô-đun → OriginGenie** → bật module và tích chọn phạm vi **Màn hình chính hệ thống** (máy Nội địa: `com.bbk.launcher2` · máy Quốc tế: `com.android.launcher3` — cả 2 đều tự hiện sẵn trong phạm vi khuyến nghị).
 3. Mở ứng dụng **OriginGenie**, chọn hiệu ứng yêu thích rồi bấm **Buộc dừng launcher** ngay trong ứng dụng để áp dụng.
 
@@ -62,7 +62,7 @@ Cần JDK 17+, `apktool`, `aapt2`, và Android SDK (`build-tools 36`, `platforms
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Sản phẩm: dist/OriginGenie-3.0.0-OS5-6-7.apk
+# Sản phẩm: dist/OriginGenie-3.1.0-OS5-6-7.apk
 ```
 
 ## 👤 Tác giả & Ghi công

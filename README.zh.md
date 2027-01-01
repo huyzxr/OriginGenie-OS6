@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **国行 / 国际版双包名自动适配** | 单一 APK 同时兼容国行 `com.bbk.launcher2` 与国际版 `com.android.launcher3`：完整适配 OriginOS 6 国际版 `16.0.0.830`（`gdt.gdm`/`gdh.gdj` 快速路径 + `gda..gdz` 混淆字典自动探测），并同步支持双包名 LSPosed 作用域、`HomeStore` 与一键重启桌面。 |
 | 🌊 **丝滑神奇效果曲线** | 打开与关闭应用时窗口沿三次贝塞尔曲线平滑变形，完整支持动画中途打断与反向回弹。 |
-| 🧬 **原版 1.8 动画** | 从 v3.0.0 起，模块基于原版 OriginGenie 1.8 重新移植：动画的绘制与时序代码保持不变，仅添加移植适配、设置界面以及一处防止桌面崩溃的检查。每次发布都会自动与原版 1.8 对比（`test/verify_engine_unchanged.py`）。 |
+| 🧬 **两种模式：未优化与已优化** | **未优化**为原版 OriginGenie 1.8 动画，保持原样，每次发布都会自动与原版对比（`test/verify_engine_unchanged.py`）。**已优化**（默认）采用全新编写的动画代码：形状相同，掉帧更少，关闭应用时滑动桌面动画也不会消失；若在设备上出错，模块会自动改用原版动画。可在应用内直接切换，无需重启桌面。 |
 | ✨ **SplashScreen 显示建议与双向同步开关** | 应用内内置关闭 **SplashScreen** 的显示建议与快捷开关，直接与手机**开发者选项**（`Settings.System["splash_screen_use_legacy_v2"]`）实时双向同步（支持免 Root 桌面广播与 Root `su` 双路径），并附带一键直达开发者选项入口。 |
 | 🎛️ **4 套预设与详细微调** | 轻柔 / 标准 / 轻快 / 夸张一键切换，支持分别调节打开与关闭的速度、弯曲度、拉伸度、上滑回弹高度与圆角，并带实时预览。 |
 | 🔄 **一键强行停止桌面** | 内置重启 `com.bbk.launcher2` 按钮，双层回退（Root `su` → 带发送方身份校验 `setShareIdentityEnabled(true)` 的有序广播通知桌面重启）并自动返回主屏幕。 |
@@ -41,7 +41,7 @@
 
 ## 📥 安装步骤
 
-1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-3.0.0-OS5-6-7.apk`** 并安装。
+1. 在 [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) 下载 **`OriginGenie-3.1.0-OS5-6-7.apk`** 并安装。
 2. 打开 **LSPosed → 模块 → OriginGenie**，启用模块并勾选 **系统桌面**（国行 `com.bbk.launcher2` / 国际版 `com.android.launcher3`）。
 3. 打开 **OriginGenie**，选好预设后点击应用内的 **强行停止桌面** 即可立即生效。
 
@@ -51,7 +51,7 @@
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# 输出：dist/OriginGenie-3.0.0-OS5-6-7.apk
+# 输出：dist/OriginGenie-3.1.0-OS5-6-7.apk
 ```
 
 ## 👤 作者与致谢

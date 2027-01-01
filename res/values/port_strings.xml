@@ -48,4 +48,11 @@
     <string name="splash_toast_on">SplashScreen turned on (synced with Developer options)</string>
     <string name="splash_toast_fail">Could not toggle SplashScreen automatically. Enable the module in LSPosed (and restart launcher), grant root, or turn it off in Developer options.</string>
     <string name="splash_dev_fail">Enable Developer options in Settings &gt; About phone first.</string>
+    <string name="engine_mode_title">Animation mode</string>
+    <string name="engine_mode_orig">Unoptimized</string>
+    <string name="engine_mode_opt">Optimized</string>
+    <string name="engine_mode_desc_opt">Now on: Optimized. The animation runs smoother and stays visible when you swipe the home screen while an app is closing.</string>
+    <string name="engine_mode_desc_orig">Now on: Unoptimized. The original 1.8 animation, left exactly as it is.</string>
+    <string name="engine_toast_opt">Optimized is on. Open or close an app to see it.</string>
+    <string name="engine_toast_orig">Unoptimized is on. Open or close an app to see it.</string>
 </resources>

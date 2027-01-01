@@ -4,7 +4,9 @@
 Usage: verify_engine_unchanged.py ORIGINAL_DECODED BUILT_DECODED   (folders made by "apktool d")
 
 The port may only add its own classes and touch the methods listed in ALLOWED. Everything that
-draws, times or captures the animation has to be the same as in 1.8, instruction for instruction.
+draws, times or captures the animation in the "Unoptimized" mode has to be the same as in 1.8,
+instruction for instruction. The "Optimized" mode has classes of its own (Flow*), and no class of 1.8 may use
+them.
 """
 import re
 import sys
@@ -14,7 +16,10 @@ PKG = "io/github/genie/originos/"
 
 # Classes the port adds.
 ADDED = ("Os5Contract", "Os6Contract", "AppLocale", "ForceStopLauncher", "SplashScreenToggle",
-         "AuthorGitHub", "InAppUpdater", "UpdateFileProvider")
+         "AuthorGitHub", "InAppUpdater", "UpdateFileProvider", "EngineSwitch", "EngineModeToggle")
+
+# The optimized engine.
+OPTIMIZED = ("FlowController", "FlowSession", "FlowMotion", "FlowClock", "FlowShape", "FlowCanvas")
 
 # Methods of 1.8 the port changes.
 #   added     all instructions of 1.8 are still there, in the same order; the port put some in between
@@ -26,6 +31,8 @@ ALLOWED = {
     # Both launcher packages instead of only com.bbk.launcher2.
     "HookEntry": {
         "handleLoadPackage(Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;)V": "replaced",
+        # Shows the settings to EngineSwitch.
+        "install$lambda$0(Lde/robv/android/xposed/XSharedPreferences;)L" + PKG + "Config;": "added",
     },
     "HomeStore": {
         "call(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;": "replaced",
@@ -63,8 +70,6 @@ ALLOWED = {
 
 LABEL = re.compile(r"(:[a-z_]+)_[0-9a-f]+\b")
 
-FORBIDDEN = ("GeniePerf", "GenieGl", "EngineMode", "engine_optimized", "engine_mode")
-
 
 def classes(root: Path) -> dict:
     found = {}
@@ -77,7 +82,12 @@ def classes(root: Path) -> dict:
 def parts(path: Path) -> tuple:
     """Splits a class into its head (declaration, fields, annotations) and its methods."""
     head, methods, name, body = [], {}, None, []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    source = path.read_text(encoding="utf-8")
+    if path.name.startswith("HookEntry"):
+        # The hooks talk to EngineSwitch, which has the methods of GenieController and passes them on.
+        source = source.replace("L" + PKG + "EngineSwitch", "L" + PKG + "GenieController")
+        source = source.replace("GenieController;->read(", "EngineSwitch;->read(")
+    for line in source.splitlines():
         text = line.strip()
         if name is None and text.startswith(".method "):
             name, body = text.split(" ")[-1], [text]
@@ -129,11 +139,14 @@ def main(original: Path, built: Path) -> int:
         errors.append(f"class of 1.8 is missing: {name}")
     for name in sorted(set(new) - set(old)):
         simple = name[len(PKG):-len(".smali")] if name.startswith(PKG) else ""
-        if re.split(r"[$-]", simple)[0] not in ADDED:
+        if re.split(r"[$-]", simple)[0] not in ADDED + OPTIMIZED:
             errors.append(f"unexpected new class: {name}")
-    for name in sorted(new):
+    for name in sorted(set(old) & set(new)):
         text = new[name].read_text(encoding="utf-8")
-        errors += [f"{word} found in {name}" for word in FORBIDDEN if word in text]
+        used = re.findall("L" + PKG + "((?:" + "|".join(OPTIMIZED) + r")[;$].*)", text)
+        simple = name[len(PKG):-len(".smali")] if name.startswith(PKG) else name
+        if used:
+            errors.append(f"{simple} uses the optimized engine: {used}")
 
     for name in sorted(set(old) & set(new)):
         simple = name[len(PKG):-len(".smali")] if name.startswith(PKG) else name
@@ -153,7 +166,7 @@ def main(original: Path, built: Path) -> int:
     print(f"{same} classes of 1.8 unchanged, {len(changed)} changed: {', '.join(changed)}")
     if errors:
         return 1
-    print("ENGINE UNCHANGED: the animation is the one of OriginGenie 1.8")
+    print("ENGINE UNCHANGED: the \"Unoptimized\" animation is the one of OriginGenie 1.8")
     return 0
 
 

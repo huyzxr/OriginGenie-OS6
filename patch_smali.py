@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Ports OriginGenie 1.8, made for the OriginOS 7 launcher, to OriginOS 5, OriginOS 6 and Global OriginOS 6.
 
-The animation is the one of 1.8. Nothing here changes how it is captured, drawn, timed or shown:
+The settings screen offers two engines. "Unoptimized" is the animation of 1.8, and nothing here changes how
+that one is captured, drawn, timed or shown. "Optimized" is written in Java (src/.../Flow*.java).
 
   1. launcher     LauncherContract asks Os6Contract / Os5Contract for the launcher's classes first and only
                   goes on with its own OriginOS 7 names when neither fits; the hooks also load in the
                   Global launcher.
   2. crash guard  one missing check in GenieSession.vanish().
   3. settings     language switch, SplashScreen tip, force stop button, GitHub card and the translations.
-  4. version
+  4. two engines  EngineSwitch between the hooks and the two engines, the two buttons in the settings.
+  5. version
 
 test/verify_engine_unchanged.py compares the result with 1.8 and fails when anything else differs.
 """
@@ -352,7 +354,7 @@ replace_once(manifest, "    </application>\n", """        <provider android:auth
 FIRST_ID = 0x7f040017
 shutil.copytree(here / "res", apk_dir / "res", dirs_exist_ok=True)
 names = re.findall(r'<string name="(\w+)">', (here / "res/values/port_strings.xml").read_text(encoding="utf-8"))
-assert len(names) == len(set(names)) == 48
+assert len(names) == len(set(names)) == 55
 replace_once(apk_dir / "res/values/public.xml", "</resources>", "".join(
     f'    <public type="string" name="{name}" id="{FIRST_ID + i:#010x}" />\n' for i, name in enumerate(names)
 ) + "</resources>")
@@ -369,7 +371,33 @@ for folder, colour in (("values", "#f2f2f2"), ("values-night", "#000000")):
         encoding="utf-8")
 
 
-# ---- 4. version -----------------------------------------------------------------------------------------
+# ---- 4. two engines -------------------------------------------------------------------------------------
+
+# 4a. HookEntry talks to EngineSwitch instead of GenieController. It has the same methods, so only the name
+#     changes, and every time the settings are read they are also shown to EngineSwitch.
+hooks = [path for path in sorted(smali.glob("HookEntry*.smali"))
+         if "GenieController" in path.read_text(encoding="utf-8")]
+assert len(hooks) == 13, f"{len(hooks)} hook classes use GenieController instead of 13"
+for path in hooks:
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "Lio/github/genie/originos/GenieController", "Lio/github/genie/originos/EngineSwitch"), encoding="utf-8")
+replace_once(smali / "HookEntry.smali", """    check-cast p0, Landroid/content/SharedPreferences;
+
+    invoke-virtual {v0, p0}, Lio/github/genie/originos/Config$Companion;->active(""", """    check-cast p0, Landroid/content/SharedPreferences;
+
+    invoke-static {p0}, Lio/github/genie/originos/EngineSwitch;->read(Landroid/content/SharedPreferences;)V
+
+    invoke-virtual {v0, p0}, Lio/github/genie/originos/Config$Companion;->active(""")
+
+# 4b. The two buttons, right below the main switch.
+replace_once(settings, """    invoke-static {v13}, Lio/github/genie/originos/SplashScreenToggle;->attach(Landroid/widget/LinearLayout;)V
+""", """    invoke-static {v13}, Lio/github/genie/originos/EngineModeToggle;->attach(Landroid/widget/LinearLayout;)V
+
+    invoke-static {v13}, Lio/github/genie/originos/SplashScreenToggle;->attach(Landroid/widget/LinearLayout;)V
+""")
+
+
+# ---- 5. version -----------------------------------------------------------------------------------------
 
 version, version_code = os.environ["APP_VERSION"], os.environ["APP_VERSION_CODE"]
 assert version_code.isdigit()

@@ -2,6 +2,7 @@ package io.github.genie.originos;
 
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.IBinder;
 import android.view.SurfaceControl;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -11,6 +12,8 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import kotlin.Pair;
 import kotlin.Triple;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function0;
 
 public final class LauncherContract {
     ClassLoader loader;
@@ -62,6 +65,21 @@ public final class LauncherContract {
     IconAccess icons;
     List<Pair<Field, Field>> iconFlags;
     ConcurrentHashMap<Class<?>, List<Field>> pacedFields;
+
+    public Method getProgress() { return progress; }
+    public boolean isOpening(Object source) { return false; }
+    public boolean isIconScene(Object source) { return false; }
+    public Launch launch(Object source, float speed) { return null; }
+    public Window window(Object source) { return null; }
+    public Object redirect(Window window, SurfaceControl to) { return null; }
+    public SurfaceControl launcherSurface() { return null; }
+    public FlyingIcon flyingIcon() { return null; }
+    public IBinder callbackOf(Object source) { return null; }
+    public LegSpec reversalLeg(Object data) { return null; }
+    public Function0<Unit> holdIcon(Object source) { return null; }
+    public Function0<Unit> delayIcon(Object source) { return null; }
+    public void delayReversalIcon(Object data) {}
+    public Function0<Unit> pace(Object source, float speed) { return null; }
 
     static final class IconAccess {
         final Method controller;
