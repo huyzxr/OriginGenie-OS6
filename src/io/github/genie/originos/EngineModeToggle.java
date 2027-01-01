@@ -15,23 +15,23 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Adds a 2-button A/B engine mode selector ("Unoptimized (1.8)" vs "Optimized") to OriginGenie's
- * settings screen so the user can directly compare the original OriginGenie 1.8 engine against
- * Smooth Engine v1.9.0 in real time without restarting the launcher.
+ * The two buttons of the settings screen that pick the engine: "Unoptimized" is the untouched animation of
+ * OriginGenie 1.8, "Optimized" the changed copy of it. The launcher reads the choice at the next animation,
+ * so it needs no restart.
  */
 public final class EngineModeToggle {
 
     private static final String PREF_FILE = "tuning";
     private static final String FALLBACK_FILE = "disconnected";
 
-    // Pinned in res/values/public.xml
-    private static final int STR_TITLE = 0x7f04003d;
-    private static final int STR_ORIG = 0x7f04003e;
-    private static final int STR_OPT = 0x7f04003f;
-    private static final int STR_DESC_OPT = 0x7f040040;
-    private static final int STR_DESC_ORIG = 0x7f040041;
-    private static final int STR_TOAST_OPT = 0x7f040042;
-    private static final int STR_TOAST_ORIG = 0x7f040043;
+    // Ids from port_strings.xml, see patch_smali.py 3f
+    private static final int STR_TITLE = 0x7f040047;
+    private static final int STR_ORIG = 0x7f040048;
+    private static final int STR_OPT = 0x7f040049;
+    private static final int STR_DESC_OPT = 0x7f04004a;
+    private static final int STR_DESC_ORIG = 0x7f04004b;
+    private static final int STR_TOAST_OPT = 0x7f04004c;
+    private static final int STR_TOAST_ORIG = 0x7f04004d;
 
     private EngineModeToggle() {}
 
@@ -40,8 +40,7 @@ public final class EngineModeToggle {
         Activity activity = (Activity) container.getContext();
         Palette palette = new Palette(activity);
         SharedPreferences prefs = openPrefs(activity);
-        boolean initialOpt = prefs.getBoolean(GeniePerf.PREF_KEY_OPTIMIZED, true);
-        GeniePerf.setOptimized(initialOpt);
+        boolean initialOpt = prefs.getBoolean(EngineSwitch.PREF_SMOOTH, EngineSwitch.SMOOTH_BY_DEFAULT);
 
         // Section caption matching SettingsActivity.caption()
         TextView caption = new TextView(activity);
@@ -89,17 +88,15 @@ public final class EngineModeToggle {
         renderState(activity, palette, origBtn, optBtn, desc, initialOpt);
 
         origBtn.setOnClickListener(v -> {
-            if (!prefs.getBoolean(GeniePerf.PREF_KEY_OPTIMIZED, true)) return;
-            prefs.edit().putBoolean(GeniePerf.PREF_KEY_OPTIMIZED, false).commit();
-            GeniePerf.setOptimized(false);
+            if (!prefs.getBoolean(EngineSwitch.PREF_SMOOTH, EngineSwitch.SMOOTH_BY_DEFAULT)) return;
+            prefs.edit().putBoolean(EngineSwitch.PREF_SMOOTH, false).commit();
             renderState(activity, palette, origBtn, optBtn, desc, false);
             Toast.makeText(activity.getApplicationContext(), STR_TOAST_ORIG, Toast.LENGTH_SHORT).show();
         });
 
         optBtn.setOnClickListener(v -> {
-            if (prefs.getBoolean(GeniePerf.PREF_KEY_OPTIMIZED, true)) return;
-            prefs.edit().putBoolean(GeniePerf.PREF_KEY_OPTIMIZED, true).commit();
-            GeniePerf.setOptimized(true);
+            if (prefs.getBoolean(EngineSwitch.PREF_SMOOTH, EngineSwitch.SMOOTH_BY_DEFAULT)) return;
+            prefs.edit().putBoolean(EngineSwitch.PREF_SMOOTH, EngineSwitch.SMOOTH_BY_DEFAULT).commit();
             renderState(activity, palette, origBtn, optBtn, desc, true);
             Toast.makeText(activity.getApplicationContext(), STR_TOAST_OPT, Toast.LENGTH_SHORT).show();
         });
@@ -110,7 +107,7 @@ public final class EngineModeToggle {
         tv.setText(textRes);
         tv.setTextSize(14.5f);
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
+        tv.setMaxLines(1);
         tv.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
@@ -147,7 +144,8 @@ public final class EngineModeToggle {
                     ? palette.getAccent()
                     : (palette.getDark() ? 0xFF3A3A46 : 0xFF5A5D6C);
             pill.setColor(activeBg);
-            btn.setTextColor(0xFFFFFFFF);
+            // The accent colour is a light one in the dark theme.
+            btn.setTextColor(isOptimizedBtn && palette.getDark() ? 0xFF101A33 : 0xFFFFFFFF);
             btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         } else {
             pill.setColor(0x00000000);

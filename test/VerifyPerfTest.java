@@ -699,7 +699,7 @@ public final class VerifyPerfTest {
 
         // 3. Deferred CanvasContext Slot.close() while any animation is active
         Object animSession = new Object();
-        FramePool.Slot s1 = new FramePool.Slot();
+        SmoothPool.Slot s1 = new SmoothPool.Slot();
         check(!GeniePerf.isAnimating(), "idle initially");
         check(!GeniePerf.deferSlotCloseIfBusy(s1), "idle closes immediately");
         GeniePerf.onAnimationBegin(animSession);

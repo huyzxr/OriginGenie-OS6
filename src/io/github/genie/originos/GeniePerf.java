@@ -370,7 +370,7 @@ public final class GeniePerf {
     // ADPF + Worker Thread + Deferred Slot Close + Prewarm state
     private static final Object ADPF_LOCK = new Object();
     private static final Set<Object> ACTIVE_SESSIONS = Collections.newSetFromMap(new IdentityHashMap<>());
-    private static final ArrayDeque<FramePool.Slot> DEFERRED_SLOT_CLOSES = new ArrayDeque<>(8);
+    private static final ArrayDeque<SmoothPool.Slot> DEFERRED_SLOT_CLOSES = new ArrayDeque<>(8);
     private static final AtomicBoolean PREWARM_SCHEDULED = new AtomicBoolean(false);
     private static volatile PerformanceHintManager hintManager;
     private static volatile PerformanceHintManager.Session adpfSession;
@@ -973,11 +973,11 @@ public final class GeniePerf {
     }
 
     /**
-     * Defers FramePool.Slot.close() (which synchronously destroys a shared HWUI CanvasContext on
+     * Defers SmoothPool.Slot.close() (which synchronously destroys a shared HWUI CanvasContext on
      * RenderThread, causing 13-20 ms mid-animation hitches during rapid app switching) until 250 ms
      * after all animations finish. Returns true if deferred; false if caller should close immediately.
      */
-    public static boolean deferSlotCloseIfBusy(FramePool.Slot slot) {
+    public static boolean deferSlotCloseIfBusy(SmoothPool.Slot slot) {
         if (!optimized || slot == null) return false;
         synchronized (ADPF_LOCK) {
             if (ACTIVE_SESSIONS.isEmpty() || DEFERRED_SLOT_CLOSES.size() >= MAX_DEFERRED_SLOT_CLOSES) {
@@ -990,15 +990,15 @@ public final class GeniePerf {
         }
     }
 
-    /** Drains all deferred FramePool.Slot closes cleanly on the genie render thread once idle. */
+    /** Drains all deferred SmoothPool.Slot closes cleanly on the genie render thread once idle. */
     static void drainDeferredSlotCloses() {
-        FramePool.Slot[] toClose;
+        SmoothPool.Slot[] toClose;
         synchronized (ADPF_LOCK) {
             if (DEFERRED_SLOT_CLOSES.isEmpty()) return;
-            toClose = DEFERRED_SLOT_CLOSES.toArray(new FramePool.Slot[0]);
+            toClose = DEFERRED_SLOT_CLOSES.toArray(new SmoothPool.Slot[0]);
             DEFERRED_SLOT_CLOSES.clear();
         }
-        for (FramePool.Slot slot : toClose) {
+        for (SmoothPool.Slot slot : toClose) {
             if (slot != null) {
                 try {
                     slot.closeNow$genie();
@@ -1014,7 +1014,7 @@ public final class GeniePerf {
         }
     }
 
-    /** Associates the active FramePool.Slot on the render thread during RecordingCanvas recording. */
+    /** Associates the active SmoothPool.Slot on the render thread during RecordingCanvas recording. */
     public static void beginSlotRecord(Object slot) {
         RECORDING_SLOT.set(slot);
     }
@@ -1024,7 +1024,7 @@ public final class GeniePerf {
         RECORDING_SLOT.remove();
     }
 
-    /** Releases per-slot tracking metadata when a FramePool.Slot is permanently closed. */
+    /** Releases per-slot tracking metadata when a SmoothPool.Slot is permanently closed. */
     public static void forgetSlot(Object slot) {
         if (slot == null) return;
         synchronized (SLOT_LOCK) {
@@ -1087,7 +1087,7 @@ public final class GeniePerf {
         }
     }
 
-    /** Stores tight SurfaceFlinger crop bounds & HWC upscale on the currently recording FramePool.Slot. */
+    /** Stores tight SurfaceFlinger crop bounds & HWC upscale on the currently recording SmoothPool.Slot. */
     static void recordCurrentSlotCrop(boolean hasCrop, int left, int top, int right, int bottom) {
         recordCurrentSlotCrop(hasCrop, left, top, right, bottom, 1.0f, 1.0f);
     }
@@ -1658,6 +1658,7 @@ public final class GeniePerf {
             float centerX = 0.5f * (evalCubic(left, 0.5f) + evalCubic(right, 0.5f));
             float centerY = 0.5f * (top + bottom);
             BitmapShader iconShader = icon.prepareShader$genie(centerX, centerY, iconSize);
+            setLinearFilter(iconShader);
             if (iconShader == null) {
                 return;
             }

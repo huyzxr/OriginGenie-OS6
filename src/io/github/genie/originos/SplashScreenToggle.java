@@ -66,16 +66,16 @@ public final class SplashScreenToggle {
     private static final int C_WARN_DARK = 0xFFFFB74D;
 
     // Pinned in res/values/public.xml
-    private static final int STR_SECTION = 0x7f040044;
-    private static final int STR_TITLE = 0x7f040045;
-    private static final int STR_STATE_OFF = 0x7f040046;
-    private static final int STR_STATE_ON = 0x7f040047;
-    private static final int STR_NOTE = 0x7f040048;
-    private static final int STR_OPEN_DEV = 0x7f040049;
-    private static final int STR_TOAST_OFF = 0x7f04004a;
-    private static final int STR_TOAST_ON = 0x7f04004b;
-    private static final int STR_TOAST_FAIL = 0x7f04004c;
-    private static final int STR_DEV_FAIL = 0x7f04004d;
+    private static final int STR_SECTION = 0x7f04003d;
+    private static final int STR_TITLE = 0x7f04003e;
+    private static final int STR_STATE_OFF = 0x7f04003f;
+    private static final int STR_STATE_ON = 0x7f040040;
+    private static final int STR_NOTE = 0x7f040041;
+    private static final int STR_OPEN_DEV = 0x7f040042;
+    private static final int STR_TOAST_OFF = 0x7f040043;
+    private static final int STR_TOAST_ON = 0x7f040044;
+    private static final int STR_TOAST_FAIL = 0x7f040045;
+    private static final int STR_DEV_FAIL = 0x7f040046;
 
     private static final WeakHashMap<Activity, SplashScreenToggle> INSTANCES = new WeakHashMap<>();
 
@@ -107,7 +107,7 @@ public final class SplashScreenToggle {
         };
     }
 
-    /** Called from SettingsActivity.content() right below EngineModeToggle. */
+    /** Called from SettingsActivity.content() right below the "Animation" group. */
     public static void attach(LinearLayout container) {
         Activity act = (Activity) container.getContext();
         SplashScreenToggle prev = INSTANCES.remove(act);
@@ -186,7 +186,7 @@ public final class SplashScreenToggle {
     }
 
     private void buildUi(LinearLayout container) {
-        // Section caption matching SettingsActivity.caption() & EngineModeToggle
+        // Section caption matching SettingsActivity.caption()
         TextView caption = new TextView(activity);
         caption.setText(STR_SECTION);
         caption.setTextSize(13f);

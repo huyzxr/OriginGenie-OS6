@@ -15,9 +15,9 @@ BT="${BUILD_TOOLS_DIR:-$(find "$SDK/build-tools" -maxdepth 1 -mindepth 1 -type d
 ANDROID_JAR="${ANDROID_JAR:-$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -n 1)}"
 RES_JAR="${RES_JAR:-$SDK/platforms/android-28/android.jar}"
 
-export APP_VERSION="${APP_VERSION:-3.2.0-os56}"
-export APP_VERSION_CODE="${APP_VERSION_CODE:-30200}"
-APK_NAME="${APK_NAME:-OriginGenie-3.2.0-OS5-6-7.apk}"
+export APP_VERSION="${APP_VERSION:-3.2.1-os56}"
+export APP_VERSION_CODE="${APP_VERSION_CODE:-30201}"
+APK_NAME="${APK_NAME:-OriginGenie-3.0.0-OS5-6-7.apk}"
 
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
@@ -40,14 +40,16 @@ python3 -c "import zipfile; z=zipfile.ZipFile('$BUILD/dex/os6.apk','w'); z.write
 apktool d -q -r -f -o "$BUILD/os6_smali" "$BUILD/dex/os6.apk"
 cp "$BUILD"/os6_smali/smali/io/github/genie/originos/Os6Contract*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/Os5Contract*.smali \
-   "$BUILD"/os6_smali/smali/io/github/genie/originos/GeniePerf*.smali \
-   "$BUILD"/os6_smali/smali/io/github/genie/originos/EngineModeToggle*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/SplashScreenToggle*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/ForceStopLauncher*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AppLocale*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/AuthorGitHub*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/InAppUpdater*.smali \
    "$BUILD"/os6_smali/smali/io/github/genie/originos/UpdateFileProvider*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/EngineSwitch*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/EngineModeToggle*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/GeniePerf*.smali \
+   "$BUILD"/os6_smali/smali/io/github/genie/originos/SidewaysShift*.smali \
    "$BUILD/apk/smali/io/github/genie/originos/"
 
 echo "[4/6] Patching smali, resources & manifest ($APP_VERSION / code $APP_VERSION_CODE)..."

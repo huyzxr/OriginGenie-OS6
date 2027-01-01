@@ -1,6 +1,13 @@
 package io.github.genie.originos;
 
 public final class SpringSpec {
+    public static final Companion Companion = new Companion();
+
+    public static final class Companion {
+        private Companion() {}
+        public SpringSpec of(float duration, float bounce, float velocity, float[] easing) { return null; }
+    }
+
     private final double omega;
     private final double damping;
     private final float velocity;
