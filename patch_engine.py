@@ -526,42 +526,6 @@ fp_tidy_new = """.method private final tidy()V
     invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J"""
 assert fp_src.count(fp_tidy_old) == 1, "FramePool.tidy anchor not uniquely found"
 fp_src = fp_src.replace(fp_tidy_old, fp_tidy_new, 1)
-
-# 1h-2b. Route SmoothPool.draw() & close() through dedicated EGL/GLES3 GenieGl (falls back to HWUI on < 0)
-fp_gl_draw_old = """    const-string v0, "with"
-
-    invoke-static {p4, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V
-
-    .line 70"""
-fp_gl_draw_new = """    const-string v0, "with"
-
-    invoke-static {p4, v0}, Lkotlin/jvm/internal/Intrinsics;->checkNotNullParameter(Ljava/lang/Object;Ljava/lang/String;)V
-
-    invoke-static {p0, p1, p2, p3, p4}, Lio/github/genie/originos/GenieGl;->drawPool(Ljava/lang/Object;Lkotlin/jvm/functions/Function1;JLkotlin/jvm/functions/Function1;)I
-
-    move-result v0
-
-    if-ltz v0, :cond_genie_hwui
-
-    return v0
-
-    :cond_genie_hwui
-    .line 70"""
-assert fp_src.count(fp_gl_draw_old) == 1, "FramePool.draw GenieGl anchor not uniquely found"
-fp_src = fp_src.replace(fp_gl_draw_old, fp_gl_draw_new, 1)
-
-fp_gl_close_old = """.method public final close()V
-    .locals 4
-
-    .line 117"""
-fp_gl_close_new = """.method public final close()V
-    .locals 4
-
-    invoke-static {p0}, Lio/github/genie/originos/GenieGl;->poolClosed(Ljava/lang/Object;)V
-
-    .line 117"""
-assert fp_src.count(fp_gl_close_old) == 1, "FramePool.close GenieGl anchor not uniquely found"
-fp_src = fp_src.replace(fp_gl_close_old, fp_gl_close_new, 1)
 fp_path.write_text(fp_src, encoding="utf-8")
 
 # 1h-2a. FramePool$Slot.smali: defer synchronous CanvasContext teardown while any animation is active
@@ -825,26 +789,6 @@ ahead_call_new = """    iget-object v9, v1, Lio/github/genie/originos/GenieSessi
 assert gs_src.count(ahead_call_old) == 1, "GenieSession.onVsync ahead anchor not uniquely found"
 gs_src = gs_src.replace(ahead_call_old, ahead_call_new, 1)
 
-# 1h-4b. GenieSession.booked(FrameData): on 60 Hz, book preferredFrameTimeline when GPU fits budget
-#        (eliminates mandatory 33.3 ms Frame 1->2 freeze & +16.7 ms delay); 90/120/144 Hz unchanged.
-booked_old = re.compile(
-    r"\.method private final booked\(Landroid/view/Choreographer\$FrameData;\)J[\s\S]*?^\.end method$",
-    flags=re.MULTILINE,
-)
-booked_new = """.method private final booked(Landroid/view/Choreographer$FrameData;)J
-    .locals 2
-
-    iget-boolean v0, p0, Lio/github/genie/originos/GenieSession;->drawing:Z
-
-    invoke-static {v0, p1}, Lio/github/genie/originos/GeniePerf;->bookedTimeline(ZLandroid/view/Choreographer$FrameData;)J
-
-    move-result-wide v0
-
-    return-wide v0
-.end method"""
-gs_src, booked_n = booked_old.subn(booked_new, gs_src)
-assert booked_n == 1, f"Expected 1 GenieSession.booked replacement, got {booked_n}"
-
 recap_old = """    iget-boolean v0, v1, Lio/github/genie/originos/GenieSession;->recapture:Z
 
     if-nez v0, :cond_b
@@ -1083,13 +1027,6 @@ assert paint_n == 1, f"Expected 1 GenieSession.paint$lambda$0 replacement, got {
 
 # 1h-6b. GenieSession: linear filter on captured BitmapShader + deferred refcounted VRAM recycle
 #        + RuntimeShader pool return on releaseOverlay
-gs_gl_shader_old = """    invoke-direct {v0, p1, v1, v2}, Landroid/graphics/BitmapShader;-><init>(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V"""
-gs_gl_shader_new = """    invoke-direct {v0, p1, v1, v2}, Landroid/graphics/BitmapShader;-><init>(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V
-
-    invoke-static {v0, p1}, Lio/github/genie/originos/GenieGl;->noteShader(Landroid/graphics/BitmapShader;Landroid/graphics/Bitmap;)V"""
-assert gs_src.count(gs_gl_shader_old) == 1, "GenieSession.shaderFor GenieGl noteShader anchor not uniquely found"
-gs_src = gs_src.replace(gs_gl_shader_old, gs_gl_shader_new, 1)
-
 gs_sf_old = """    invoke-virtual {v0, v1}, Landroid/graphics/BitmapShader;->setLocalMatrix(Landroid/graphics/Matrix;)V
 
     return-object v0"""

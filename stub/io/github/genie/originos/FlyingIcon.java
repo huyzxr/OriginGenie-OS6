@@ -15,5 +15,4 @@ public final class FlyingIcon {
     public void draw(Canvas canvas, Path outline, float centerX, float centerY, float size, float alpha) {}
     public BitmapShader prepareShader$genie(float centerX, float centerY, float size) { return null; }
     public int getBackground$genie() { return 0; }
-    public Bitmap getPicture$genie() { return null; }
 }

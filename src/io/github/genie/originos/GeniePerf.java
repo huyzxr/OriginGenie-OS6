@@ -25,7 +25,6 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.SurfaceControl;
-import android.view.WindowManager;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -80,28 +79,18 @@ public final class GeniePerf {
     private static final long PREFS_DEBOUNCE_MS = 250L;
     private static final long CONFIG_CACHE_TTL_MS = 5_000L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
-    private static final long BITMAP_RETIRE_DELAY_MS = 500L;
+    private static final long BITMAP_RETIRE_DELAY_MS = 220L;
     private static final float OVERLAY_SCALE = 0.75f;
     private static final int MIN_SCALED_OVERLAY_DIM = 720;
     private static final int MAX_DEFERRED_SLOT_CLOSES = 12;
     private static final long MIN_INVALID_FENCE_REST_MS = 18L;
     private static final long MAX_INVALID_FENCE_REST_MS = 40L;
-    private static final double OPENING_RECAPTURE_INTERVAL_NS = 50_000_000.0d; // ~50 ms (keeps opening end fresh)
-    private static final int MIN_OPENING_RECAPTURE_STRIDE = 3;
-    private static final int MAX_OPENING_RECAPTURE_STRIDE = 8;
-    private static final double COLD_RECAPTURE_INTERVAL_NS = 33_333_333.0d; // ~33 ms (2 ticks @ 60Hz, 4 @ 120Hz)
-    private static final int MIN_COLD_RECAPTURE_STRIDE = 2;
-    private static final int MAX_COLD_RECAPTURE_STRIDE = 4;
+    private static final double OPENING_RECAPTURE_INTERVAL_NS = 90_000_000.0d; // ~90 ms
+    private static final int MIN_OPENING_RECAPTURE_STRIDE = 6;
+    private static final int MAX_OPENING_RECAPTURE_STRIDE = 14;
     private static final long DEFAULT_FRAME_PERIOD_NS = 8_333_333L; // 120 Hz
     private static final long MIN_FRAME_PERIOD_NS = 6_000_000L;     // ~166 Hz
     private static final long MAX_FRAME_PERIOD_NS = 17_000_000L;    // ~59 Hz
-    private static final long MAX_ADPF_TARGET_NS = 10_000_000L;     // <=10 ms keeps PowerHAL clocks up at 60 Hz
-    private static final long LOW_REFRESH_PERIOD_NS = 14_000_000L;  // <=~71 Hz (60 Hz) uses preferred timeline
-    private static final long MIN_PREFERRED_BUDGET_NS = 8_500_000L; // min deadline budget for preferred @ 60 Hz
-    private static final long PREFERRED_GPU_MARGIN_NS = 2_000_000L;
-    private static final long PREFERRED_REENABLE_MARGIN_NS = 3_000_000L;
-    private static final long INITIAL_EMA_GPU_NS = 4_000_000L;
-    private static final long MAX_EMA_GPU_SAMPLE_NS = 20_000_000L;
     private static final long MIN_WORK_REPORT_NS = 500_000L;
     private static final long MAX_WORK_REPORT_NS = 100_000_000L;
 
@@ -385,10 +374,7 @@ public final class GeniePerf {
     private static final AtomicBoolean PREWARM_SCHEDULED = new AtomicBoolean(false);
     private static volatile PerformanceHintManager hintManager;
     private static volatile PerformanceHintManager.Session adpfSession;
-    private static volatile long displayPeriodNanos = DEFAULT_FRAME_PERIOD_NS;
     private static volatile long adpfTargetNanos = DEFAULT_FRAME_PERIOD_NS;
-    private static volatile long emaGpuNanos = INITIAL_EMA_GPU_NS;
-    private static volatile boolean lowRefreshPreferredEnabled = true;
     private static volatile int renderTid;
     private static volatile int presenterTid;
     private static volatile int captureTid;
@@ -610,25 +596,17 @@ public final class GeniePerf {
     }
 
     /**
-     * Computes the overlay HardwareBuffer dimension:
-     * - When the own GLES3 renderer (GenieGl) is active, keeps native 1.0x display dimensions
-     *   (full 1.8 crispness, completely off the launcher's RenderThread; GenieGl auto-scales to
-     *   0.75x only if a slow GPU cannot keep up).
-     * - When falling back to HWUI RenderThread (GenieGl.hasFailed()) in Optimized mode, uses
-     *   capture-matched 0.75x dimensions for >720p displays (-44% GPU fillrate/bandwidth/VRAM).
-     * - Original 1.8 mode (!optimized) keeps 1.0x native dimensions.
+     * Computes the overlay HardwareBuffer dimension matching CAPTURE_SCALE (0.75x) in Optimized
+     * mode for >720p displays (even-aligned for GPU UBWC/tile efficiency, cutting GPU shading,
+     * framebuffer bandwidth, and VRAM by ~44% while HWC upscales to native display resolution at
+     * zero GPU cost). Original 1.8 mode keeps 1.0x native dimensions.
      */
     public static int overlayDimension(int displayDim) {
-        if (!optimized || !GenieGl.hasFailed() || displayDim <= MIN_SCALED_OVERLAY_DIM) {
+        if (!optimized || displayDim <= MIN_SCALED_OVERLAY_DIM) {
             return displayDim;
         }
         int scaled = Math.round(displayDim * OVERLAY_SCALE) & ~1;
         return Math.max(2, Math.min(displayDim, scaled));
-    }
-
-    /** True measured display refresh period in nanoseconds (independent of capped ADPF target). */
-    static long framePeriodNanos() {
-        return displayPeriodNanos;
     }
 
     /** GPU in-flight frame cap: 2 in Optimized mode, 5 (unlimited) in Original 1.8 mode. */
@@ -649,7 +627,7 @@ public final class GeniePerf {
      */
     public static long invalidFenceRestMs() {
         if (!optimized) return MAX_INVALID_FENCE_REST_MS;
-        return computeInvalidFenceRestMs(displayPeriodNanos);
+        return computeInvalidFenceRestMs(adpfTargetNanos);
     }
 
     static long computeInvalidFenceRestMs(long periodNanos) {
@@ -704,13 +682,6 @@ public final class GeniePerf {
     public static void init(Context context) {
         if (context != null) {
             try {
-                Rect bounds = context.getSystemService(WindowManager.class)
-                        .getMaximumWindowMetrics().getBounds();
-                displayWidth = bounds.width();
-                displayHeight = bounds.height();
-            } catch (Throwable ignored) {
-            }
-            try {
                 Context app = context.getApplicationContext();
                 if (app == null) app = context;
                 PerformanceHintManager mgr = app.getSystemService(PerformanceHintManager.class);
@@ -723,33 +694,6 @@ public final class GeniePerf {
         schedulePrewarm();
     }
 
-    private static volatile int displayWidth;
-    private static volatile int displayHeight;
-
-    /** Starts SmoothSession's own genie and presenter threads early and warms GenieGl on them. */
-    private static void warmOwnRenderer() {
-        try {
-            Class<?> session = Class.forName(
-                    "io.github.genie.originos.SmoothSession", true, GeniePerf.class.getClassLoader());
-            GenieGl.warm(
-                    sessionHandler(session, "render$delegate"),
-                    sessionHandler(session, "presenter$delegate"),
-                    overlayDimension(displayWidth),
-                    overlayDimension(displayHeight));
-        } catch (Throwable t) {
-            Log.INSTANCE.e("Own renderer could not be warmed up", t);
-        }
-    }
-
-    private static Handler sessionHandler(Class<?> session, String name) throws Exception {
-        Field field = session.getDeclaredField(name);
-        field.setAccessible(true);
-        Object lazy = field.get(null);
-        Method value = lazy.getClass().getMethod("getValue");
-        value.setAccessible(true);
-        return (Handler) value.invoke(lazy);
-    }
-
     private static void schedulePrewarm() {
         if (!PREWARM_SCHEDULED.compareAndSet(false, true)) return;
         try {
@@ -758,9 +702,8 @@ public final class GeniePerf {
                     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
                     SystemClock.sleep(2000L);
                     if (optimized) {
-                        findRenderThreadTid();
-                        warmOwnRenderer();
                         prewarmShaderPipeline();
+                        findRenderThreadTid();
                     }
                 } catch (Throwable ignored) {
                 }
@@ -953,7 +896,6 @@ public final class GeniePerf {
         if (isRender) {
             renderTid = tid;
             renderHandler = h;
-            GenieGl.prepare(h);
         } else {
             presenterTid = tid;
         }
@@ -1126,7 +1068,6 @@ public final class GeniePerf {
         if (!optimized || slot == null) return;
         long elapsed = consumeSlotDurationAt(slot, System.nanoTime());
         if (elapsed <= 0L) return;
-        recordGpuDurationSample(elapsed);
         PerformanceHintManager.Session sess = adpfSession;
         if (sess == null) return;
         long clamped = clampWorkDuration(elapsed);
@@ -1134,33 +1075,6 @@ public final class GeniePerf {
             sess.reportActualWorkDuration(clamped);
         } catch (Throwable ignored) {
         }
-    }
-
-    /** Reports hardware GPU fence completion duration from GenieGl to both EWMA and ADPF. */
-    static void reportWork(long elapsed) {
-        if (!optimized || elapsed <= 0L) return;
-        recordGpuDurationSample(elapsed);
-        PerformanceHintManager.Session sess = adpfSession;
-        if (sess == null) return;
-        try {
-            sess.reportActualWorkDuration(clampWorkDuration(elapsed));
-        } catch (Throwable ignored) {
-        }
-    }
-
-    static void recordGpuDurationSample(long elapsedNanos) {
-        if (elapsedNanos <= 0L) return;
-        long sample = Math.max(MIN_WORK_REPORT_NS, Math.min(elapsedNanos, MAX_EMA_GPU_SAMPLE_NS));
-        emaGpuNanos = (emaGpuNanos * 3L + sample) >>> 2;
-    }
-
-    static long getEmaGpuNanosForTest() {
-        return emaGpuNanos;
-    }
-
-    static void resetSixtyHzStateForTest() {
-        emaGpuNanos = INITIAL_EMA_GPU_NS;
-        lowRefreshPreferredEnabled = true;
     }
 
     static long consumeSlotDurationAt(Object slot, long nowNanos) {
@@ -1343,35 +1257,19 @@ public final class GeniePerf {
         }
     }
 
-    private static void updateDisplayPeriod(long periodNanos) {
-        long clampedPeriod = clampFramePeriod(periodNanos);
-        displayPeriodNanos = clampedPeriod;
-        long target = computeAdpfTargetNanos(clampedPeriod);
-        if (Math.abs(target - adpfTargetNanos) < 500_000L) return;
+    private static void updateAdpfTarget(long periodNanos) {
+        long clamped = clampFramePeriod(periodNanos);
+        if (Math.abs(clamped - adpfTargetNanos) < 500_000L) return;
         synchronized (ADPF_LOCK) {
-            adpfTargetNanos = target;
+            adpfTargetNanos = clamped;
             PerformanceHintManager.Session sess = adpfSession;
             if (sess != null) {
                 try {
-                    sess.updateTargetWorkDuration(target);
+                    sess.updateTargetWorkDuration(clamped);
                 } catch (Throwable ignored) {
                 }
             }
         }
-    }
-
-    /**
-     * Computes the ADPF work-duration hint target for the active refresh period.
-     * Preserves native period at 120/144 Hz (8.33 / 6.94 ms) while capping 60/90 Hz at 10 ms so
-     * PowerHAL keeps CPU/GPU clocks responsive enough to hit 60 Hz preferredFrameTimeline cleanly.
-     */
-    static long computeAdpfTargetNanos(long periodNanos) {
-        long clamped = clampFramePeriod(periodNanos);
-        return Math.min(clamped, MAX_ADPF_TARGET_NS);
-    }
-
-    static long getAdpfTargetNanosForTest() {
-        return adpfTargetNanos;
     }
 
     private static void ensureAdpfSessionLocked() {
@@ -1393,7 +1291,7 @@ public final class GeniePerf {
             return;
         }
 
-        long target = computeAdpfTargetNanos(displayPeriodNanos);
+        long target = clampFramePeriod(adpfTargetNanos);
         PerformanceHintManager.Session sess = null;
 
         // Prefer including HWUI RenderThread so ADPF boosts Vulkan/Skia command submission too
@@ -1657,9 +1555,6 @@ public final class GeniePerf {
             float opacity,
             float cover,
             float iconSize) {
-        if (GenieGl.record(sheet, geometry, pageShader, icon, opacity, cover, iconSize)) {
-            return;
-        }
         float top = sheet.getTop();
         float bottom = sheet.getBottom();
         float[] left = sheet.getLeft();
@@ -2295,17 +2190,12 @@ public final class GeniePerf {
 
     /**
      * Checks whether an opening Genie animation has completely flattened to the full-screen target
-     * rectangle and should hand off early to the native holder.
-     *
-     * Only active on the 0.75x HWUI fallback (GenieGl.hasFailed()) where early handoff clears the
-     * 0.75x StatusBar blur; when GenieGl draws at native 1.0x resolution (or auto-shrunk), keeping
-     * the single atomic end() handoff (identical to 1.8) prevents any premature overlay->holder blink
-     * or broken hold() handover during the settle tail.
+     * rectangle and SurfaceFlinger's underlying proxy is settled (Optimized mode only).
      */
     public static boolean isOpeningFlat(
             float progress, float openness, float cover, int drawn,
             WindowGeometry geometry, Sheet sheet) {
-        if (!optimized || !GenieGl.hasFailed() || geometry == null || sheet == null) return false;
+        if (!optimized || geometry == null || sheet == null) return false;
         return isOpeningFlat(
                 progress, openness, cover, drawn,
                 geometry.getWidth(), geometry.getHeight(),
@@ -2376,10 +2266,10 @@ public final class GeniePerf {
     }
 
     /**
-     * Computes the refresh-rate-aware opening recapture tick stride targeting ~50 ms between
-     * SurfaceFlinger layer recaptures (60 Hz -> 3, 90 Hz -> 5, 120 Hz -> 6, 144 Hz -> 7),
-     * cutting SurfaceFlinger compositor overhead by ~45% on 120/144 Hz while keeping the final
-     * opening frame fresh right up to the atomic end() handoff.
+     * Computes the refresh-rate-aware opening recapture tick stride targeting ~90 ms between
+     * SurfaceFlinger layer recaptures (60 Hz -> 6, 90 Hz -> 8, 120 Hz -> 11, 144 Hz -> 13),
+     * cutting SurfaceFlinger compositor stalls by >50% on 120/144 Hz displays while keeping
+     * continuous StatusBar fade updates intact.
      */
     static int openingRecaptureStride(long periodNanos) {
         long period = clampFramePeriod(periodNanos);
@@ -2389,31 +2279,15 @@ public final class GeniePerf {
         return stride;
     }
 
-    /**
-     * Computes the refresh-rate-aware cold-start (!seen) recapture retry stride targeting ~33 ms
-     * (60 Hz -> 2 ticks = 33.3 ms, 90 Hz -> 3 ticks = 33.3 ms, 120/144 Hz -> 4 ticks = 28..33 ms).
-     * Eliminates the 66.7 ms blind-wait stall on 60 Hz displays when Frame 1 capture is still blank.
-     */
-    static int coldRecaptureStride(long periodNanos) {
-        long period = clampFramePeriod(periodNanos);
-        int stride = (int) Math.round(COLD_RECAPTURE_INTERVAL_NS / (double) period);
-        if (stride < MIN_COLD_RECAPTURE_STRIDE) return MIN_COLD_RECAPTURE_STRIDE;
-        if (stride > MAX_COLD_RECAPTURE_STRIDE) return MAX_COLD_RECAPTURE_STRIDE;
-        return stride;
-    }
-
     static void setAdpfTargetForTest(long periodNanos) {
-        long clamped = clampFramePeriod(periodNanos);
-        displayPeriodNanos = clamped;
-        adpfTargetNanos = computeAdpfTargetNanos(clamped);
+        adpfTargetNanos = clampFramePeriod(periodNanos);
     }
 
     /**
      * Decides whether GenieSession should issue an async SurfaceFlinger layer recapture on this tick.
      * - Original 1.8 mode (!optimized): exact upstream rule `recapture || (opening && ticks % 4 == 0)`.
-     * - Optimized mode (optimized): refresh-rate-aware ~33 ms cold-start retry when !seen
-     *   (2 ticks @ 60 Hz, 3 @ 90 Hz, 4 @ 120/144 Hz); ~90 ms cadence while opening & seen;
-     *   zero extra captures while closing & seen.
+     * - Optimized mode (optimized): cold-start throttled every 4 ticks when !seen; refresh-rate-aware
+     *   ~90 ms cadence while opening & seen; zero extra captures while closing & seen.
      */
     public static boolean shouldRecapture(
             boolean recapture, boolean opening, boolean seen, int ticks, float openness) {
@@ -2423,101 +2297,23 @@ public final class GeniePerf {
         if (seen) {
             if (recapture) return true;
             if (!opening) return false;
-            int stride = openingRecaptureStride(displayPeriodNanos);
+            int stride = openingRecaptureStride(adpfTargetNanos);
             return ticks > 0 && (ticks % stride) == 0;
         }
-        int coldStride = coldRecaptureStride(displayPeriodNanos);
         if (!opening) {
-            return recapture && (ticks <= 1 || (ticks % coldStride) == 0);
+            return recapture && (ticks <= 1 || (ticks % 4) == 0);
         }
         if (ticks <= 1) {
             return true;
         }
-        return (ticks % coldStride) == 0;
-    }
-
-    /**
-     * Decides whether low-refresh displays (<= ~71 Hz, i.e. 60 Hz) should target
-     * preferredFrameTimeline directly instead of skipping ahead to nextFrameTimeline.
-     *
-     * At 60 Hz (16.67 ms), skipping preferred -> next on Frame 2 creates a mandatory 33.3 ms
-     * double-frame freeze between Frame 1 and Frame 2 and adds +16.7 ms of latency behind the
-     * launcher. With the 0.75x single-pass analytic shader (~3-5 ms GPU), preferredFrameTimeline
-     * fits with ample margin while 90/120/144 Hz keep nextFrameTimeline unchanged.
-     */
-    static boolean shouldUsePreferredTimeline(
-            long periodNanos, long frameTimeNanos, long preferredDeadlineNanos, long gpuNanos) {
-        if (!optimized) return false;
-        if (periodNanos < LOW_REFRESH_PERIOD_NS) return false;
-        long budgetNanos = (preferredDeadlineNanos > frameTimeNanos)
-                ? (preferredDeadlineNanos - frameTimeNanos)
-                : periodNanos;
-        if (budgetNanos < MIN_PREFERRED_BUDGET_NS) return false;
-        long margin = lowRefreshPreferredEnabled
-                ? PREFERRED_GPU_MARGIN_NS
-                : PREFERRED_REENABLE_MARGIN_NS;
-        boolean ok = gpuNanos <= (budgetNanos - margin);
-        lowRefreshPreferredEnabled = ok;
-        return ok;
-    }
-
-    private static Choreographer.FrameTimeline findNextTimeline(
-            Choreographer.FrameTimeline[] timelines, long preferredPresent) {
-        if (timelines == null) return null;
-        for (Choreographer.FrameTimeline tl : timelines) {
-            if (tl != null && tl.getExpectedPresentationTimeNanos() > preferredPresent) {
-                return tl;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Selects the SurfaceFlinger FrameTimeline vsyncId for SmoothSession.booked(FrameData).
-     * - Frame 1 (!drawing): always preferredFrameTimeline.
-     * - 90/120/144 Hz (drawing): nextFrameTimeline (exact v3.2.1 behavior).
-     * - 60 Hz (drawing): preferredFrameTimeline when GPU frame time fits the preferred deadline
-     *   budget (eliminates Frame 1->2 33.3 ms stutter and matches launcher phase).
-     */
-    public static long bookedTimeline(boolean drawing, Choreographer.FrameData data) {
-        if (data == null) return -1L;
-        try {
-            Choreographer.FrameTimeline preferred = data.getPreferredFrameTimeline();
-            if (preferred == null) return -1L;
-            if (!drawing) {
-                return preferred.getVsyncId();
-            }
-            long preferredPresent = preferred.getExpectedPresentationTimeNanos();
-            Choreographer.FrameTimeline next =
-                    findNextTimeline(data.getFrameTimelines(), preferredPresent);
-            if (next != null) {
-                long periodNanos = next.getExpectedPresentationTimeNanos() - preferredPresent;
-                updateDisplayPeriod(periodNanos);
-                if (shouldUsePreferredTimeline(
-                        periodNanos,
-                        data.getFrameTimeNanos(),
-                        preferred.getDeadlineNanos(),
-                        emaGpuNanos)) {
-                    return preferred.getVsyncId();
-                }
-                return next.getVsyncId();
-            }
-            return preferred.getVsyncId();
-        } catch (Throwable ignored) {
-            try {
-                Choreographer.FrameTimeline preferred = data.getPreferredFrameTimeline();
-                return preferred != null ? preferred.getVsyncId() : -1L;
-            } catch (Throwable ignored2) {
-                return -1L;
-            }
-        }
+        return (ticks % 4) == 0;
     }
 
     /**
      * Presentation lookahead per animation session.
      * - Original 1.8 mode (!optimized): fixed 18 ms (0.018 s).
-     * - Optimized mode (optimized): monotonic slew-limited lookahead synced to 60/90/120/144 Hz,
-     *   matching bookedTimeline() (preferred @ 60 Hz, next @ 90/120/144 Hz) and ADPF target.
+     * - Optimized mode (optimized): monotonic slew-limited lookahead synced to 60/90/120/144 Hz
+     *   and ADPF target refresh period.
      */
     public static double lookaheadSeconds(Object session, Choreographer.FrameData data) {
         if (!optimized) return DEFAULT_AHEAD_SEC;
@@ -2557,15 +2353,14 @@ public final class GeniePerf {
             if (preferred == null) return DEFAULT_AHEAD_SEC;
             long preferredPresent = preferred.getExpectedPresentationTimeNanos();
             long targetPresent = preferredPresent;
-            Choreographer.FrameTimeline next =
-                    findNextTimeline(data.getFrameTimelines(), preferredPresent);
-            if (next != null) {
-                long nextPresent = next.getExpectedPresentationTimeNanos();
-                long periodNanos = nextPresent - preferredPresent;
-                updateDisplayPeriod(periodNanos);
-                if (!shouldUsePreferredTimeline(
-                        periodNanos, frameTime, preferred.getDeadlineNanos(), emaGpuNanos)) {
-                    targetPresent = nextPresent;
+            Choreographer.FrameTimeline[] timelines = data.getFrameTimelines();
+            if (timelines != null) {
+                for (Choreographer.FrameTimeline tl : timelines) {
+                    if (tl != null && tl.getExpectedPresentationTimeNanos() > preferredPresent) {
+                        targetPresent = tl.getExpectedPresentationTimeNanos();
+                        updateAdpfTarget(targetPresent - preferredPresent);
+                        break;
+                    }
                 }
             }
             return computeLookaheadSeconds(frameTime, targetPresent);
