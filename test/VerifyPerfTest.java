@@ -274,19 +274,19 @@ public final class VerifyPerfTest {
         check(!GeniePerf.shouldRecapture(true, true, false, 3, 0.1f), "unseen tick 3 throttled despite recapture=true");
         check(GeniePerf.shouldRecapture(true, true, false, 4, 0.1f), "unseen tick 4 retry");
         check(GeniePerf.shouldRecapture(false, true, false, 8, 0.9f), "unseen still probes at high openness");
-        // Opening after seen: refresh-rate-aware ~90 ms cadence (60Hz->6, 90Hz->8, 120Hz->11, 144Hz->13)
+        // Opening after seen: refresh-rate-aware ~50 ms cadence (60Hz->3, 90Hz->5, 120Hz->6, 144Hz->7)
         GeniePerf.setAdpfTargetForTest(16_666_666L); // 60 Hz
-        check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "60Hz tick 4 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "60Hz tick 6 recaptured");
-        check(!GeniePerf.shouldRecapture(false, true, true, 10, 0.4f), "60Hz tick 10 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 12, 0.85f), "60Hz tick 12 still recaptures above 0.80");
-        check(GeniePerf.shouldRecapture(false, true, true, 18, 0.96f), "60Hz tick 18 still updates statusbar fade");
+        check(!GeniePerf.shouldRecapture(false, true, true, 2, 0.4f), "60Hz tick 2 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 3, 0.4f), "60Hz tick 3 recaptured");
+        check(!GeniePerf.shouldRecapture(false, true, true, 5, 0.4f), "60Hz tick 5 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 6, 0.85f), "60Hz tick 6 still recaptures above 0.80");
+        check(GeniePerf.shouldRecapture(false, true, true, 9, 0.96f), "60Hz tick 9 still updates statusbar fade");
 
         GeniePerf.setAdpfTargetForTest(6_944_444L); // 144 Hz
-        check(!GeniePerf.shouldRecapture(false, true, true, 6, 0.4f), "144Hz tick 6 skipped (~41ms too frequent)");
-        check(!GeniePerf.shouldRecapture(false, true, true, 12, 0.6f), "144Hz tick 12 skipped");
-        check(GeniePerf.shouldRecapture(false, true, true, 13, 0.6f), "144Hz tick 13 recaptured (~90ms)");
-        check(GeniePerf.shouldRecapture(false, true, true, 26, 0.92f), "144Hz tick 26 recaptured (~180ms)");
+        check(!GeniePerf.shouldRecapture(false, true, true, 4, 0.4f), "144Hz tick 4 skipped (~28ms too frequent)");
+        check(!GeniePerf.shouldRecapture(false, true, true, 6, 0.6f), "144Hz tick 6 skipped");
+        check(GeniePerf.shouldRecapture(false, true, true, 7, 0.6f), "144Hz tick 7 recaptured (~49ms)");
+        check(GeniePerf.shouldRecapture(false, true, true, 14, 0.92f), "144Hz tick 14 recaptured (~97ms)");
         GeniePerf.setAdpfTargetForTest(8_333_333L); // restore 120 Hz default
     }
 
@@ -622,12 +622,12 @@ public final class VerifyPerfTest {
             throw new AssertionError("LayerCapture close test failed", t);
         }
 
-        // 2. Refresh-rate-aware opening recapture stride (~90 ms)
-        check(GeniePerf.openingRecaptureStride(16_666_666L) == 6, "60Hz -> 6 ticks (~100ms)");
-        check(GeniePerf.openingRecaptureStride(11_111_111L) == 8, "90Hz -> 8 ticks (~89ms)");
-        check(GeniePerf.openingRecaptureStride(8_333_333L) == 11, "120Hz -> 11 ticks (~92ms)");
-        check(GeniePerf.openingRecaptureStride(6_944_444L) == 13, "144Hz -> 13 ticks (~90ms)");
-        check(GeniePerf.openingRecaptureStride(0L) == 11, "0 -> default 120Hz -> 11 ticks");
+        // 2. Refresh-rate-aware opening recapture stride (~50 ms)
+        check(GeniePerf.openingRecaptureStride(16_666_666L) == 3, "60Hz -> 3 ticks (~50ms)");
+        check(GeniePerf.openingRecaptureStride(11_111_111L) == 5, "90Hz -> 5 ticks (~55ms)");
+        check(GeniePerf.openingRecaptureStride(8_333_333L) == 6, "120Hz -> 6 ticks (~50ms)");
+        check(GeniePerf.openingRecaptureStride(6_944_444L) == 7, "144Hz -> 7 ticks (~49ms)");
+        check(GeniePerf.openingRecaptureStride(0L) == 6, "0 -> default 120Hz -> 6 ticks");
 
         // 3. Linux /proc/self/task/*/stat nice parser (field 19, handles spaces & parens in comm)
         String rtReal = "1234 (RenderThread) S 1 1 1 0 -1 4194368 100 0 0 0 50 10 0 0 16 -4 80 0 99999";
@@ -835,6 +835,9 @@ public final class VerifyPerfTest {
             check(GeniePerf.overlayDimension(2800) == 2100, "fallback restores 0.75x height");
             check(GeniePerf.overlayDimension(720) == 720, "fallback keeps 720p at 1.0x");
             failed.setBoolean(null, false);
+
+            // Anti-flicker invariants: full 40 ms scanout rest on invalid release fence + sufficient pool headroom
+            check(GenieGl.INVALID_FENCE_REST_MS == 40L, "GenieGl keeps full 40 ms invalid-fence rest");
             GeniePerf.resetSixtyHzStateForTest();
         } catch (ReflectiveOperationException e) {
             throw new AssertionError("GenieGl reflection test failed", e);

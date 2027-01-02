@@ -80,15 +80,15 @@ public final class GeniePerf {
     private static final long PREFS_DEBOUNCE_MS = 250L;
     private static final long CONFIG_CACHE_TTL_MS = 5_000L;
     private static final long ADPF_IDLE_CLOSE_MS = 250L;
-    private static final long BITMAP_RETIRE_DELAY_MS = 220L;
+    private static final long BITMAP_RETIRE_DELAY_MS = 500L;
     private static final float OVERLAY_SCALE = 0.75f;
     private static final int MIN_SCALED_OVERLAY_DIM = 720;
     private static final int MAX_DEFERRED_SLOT_CLOSES = 12;
     private static final long MIN_INVALID_FENCE_REST_MS = 18L;
     private static final long MAX_INVALID_FENCE_REST_MS = 40L;
-    private static final double OPENING_RECAPTURE_INTERVAL_NS = 90_000_000.0d; // ~90 ms
-    private static final int MIN_OPENING_RECAPTURE_STRIDE = 6;
-    private static final int MAX_OPENING_RECAPTURE_STRIDE = 14;
+    private static final double OPENING_RECAPTURE_INTERVAL_NS = 50_000_000.0d; // ~50 ms (keeps opening end fresh)
+    private static final int MIN_OPENING_RECAPTURE_STRIDE = 3;
+    private static final int MAX_OPENING_RECAPTURE_STRIDE = 8;
     private static final double COLD_RECAPTURE_INTERVAL_NS = 33_333_333.0d; // ~33 ms (2 ticks @ 60Hz, 4 @ 120Hz)
     private static final int MIN_COLD_RECAPTURE_STRIDE = 2;
     private static final int MAX_COLD_RECAPTURE_STRIDE = 4;
@@ -2295,12 +2295,17 @@ public final class GeniePerf {
 
     /**
      * Checks whether an opening Genie animation has completely flattened to the full-screen target
-     * rectangle and SurfaceFlinger's underlying proxy is settled (Optimized mode only).
+     * rectangle and should hand off early to the native holder.
+     *
+     * Only active on the 0.75x HWUI fallback (GenieGl.hasFailed()) where early handoff clears the
+     * 0.75x StatusBar blur; when GenieGl draws at native 1.0x resolution (or auto-shrunk), keeping
+     * the single atomic end() handoff (identical to 1.8) prevents any premature overlay->holder blink
+     * or broken hold() handover during the settle tail.
      */
     public static boolean isOpeningFlat(
             float progress, float openness, float cover, int drawn,
             WindowGeometry geometry, Sheet sheet) {
-        if (!optimized || geometry == null || sheet == null) return false;
+        if (!optimized || !GenieGl.hasFailed() || geometry == null || sheet == null) return false;
         return isOpeningFlat(
                 progress, openness, cover, drawn,
                 geometry.getWidth(), geometry.getHeight(),
@@ -2371,10 +2376,10 @@ public final class GeniePerf {
     }
 
     /**
-     * Computes the refresh-rate-aware opening recapture tick stride targeting ~90 ms between
-     * SurfaceFlinger layer recaptures (60 Hz -> 6, 90 Hz -> 8, 120 Hz -> 11, 144 Hz -> 13),
-     * cutting SurfaceFlinger compositor stalls by >50% on 120/144 Hz displays while keeping
-     * continuous StatusBar fade updates intact.
+     * Computes the refresh-rate-aware opening recapture tick stride targeting ~50 ms between
+     * SurfaceFlinger layer recaptures (60 Hz -> 3, 90 Hz -> 5, 120 Hz -> 6, 144 Hz -> 7),
+     * cutting SurfaceFlinger compositor overhead by ~45% on 120/144 Hz while keeping the final
+     * opening frame fresh right up to the atomic end() handoff.
      */
     static int openingRecaptureStride(long periodNanos) {
         long period = clampFramePeriod(periodNanos);

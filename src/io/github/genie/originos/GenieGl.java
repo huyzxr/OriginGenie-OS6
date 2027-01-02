@@ -33,6 +33,7 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -62,10 +63,14 @@ public final class GenieGl {
 
     /** With this many pictures still being drawn a tick is skipped instead of queueing up behind them. */
     private static final int MAX_UNFINISHED = 3;
-    /** Buffers the consumer may hold at once; shared by all animations of one size. */
-    private static final int MAX_IMAGES = 12;
+    /** Buffers the consumer may hold at once; sized for full 40 ms invalid-fence rest even at 144 Hz. */
+    private static final int MAX_IMAGES = 14;
     /** With this many pictures not yet given back no further one is drawn, so nothing ever blocks. */
-    private static final int MAX_OUTSTANDING = MAX_IMAGES - 4;
+    private static final int MAX_OUTSTANDING = MAX_IMAGES - 3;
+    /** Upstream 1.8 scanout safety rest when SurfaceFlinger returns an invalid release SyncFence. */
+    static final long INVALID_FENCE_REST_MS = 40L;
+    /** Maximum time the presenter thread waits for the GPU acquire fence before dropping a frame. */
+    private static final Duration PATIENCE = Duration.ofMillis(100L);
     /** A layer that was removed should give its buffer back by itself; after this long it is taken. */
     private static final long CLOSED_POOL_GRACE_MS = 2_000L;
 
@@ -201,23 +206,19 @@ public final class GenieGl {
         Handler presenter;
         Output output;
         volatile boolean closed;
+        final AtomicInteger presenting = new AtomicInteger();
         final ArrayList<Held> held = new ArrayList<>();
     }
 
     /** A buffer that is on its way to the screen or on it. */
     private static final class Held {
         final Image image;
-        final SyncFence ready;
-        final long submitted;
         final Output output;
         final Pool pool;
         private final AtomicBoolean done = new AtomicBoolean();
-        boolean large;
 
-        Held(Image image, SyncFence ready, long submitted, Output output, Pool pool) {
+        Held(Image image, Output output, Pool pool) {
             this.image = image;
-            this.ready = ready;
-            this.submitted = submitted;
             this.output = output;
             this.pool = pool;
         }
@@ -227,21 +228,12 @@ public final class GenieGl {
                 GeniePerf.closeQuietly(released);
                 return;
             }
-            if (ready != null) {
-                long signalled = ready.getSignalTime();
-                if (signalled != SyncFence.SIGNAL_TIME_PENDING && signalled != SyncFence.SIGNAL_TIME_INVALID) {
-                    GeniePerf.reportWork(signalled - submitted);
-                    if (large) noteTime(signalled - submitted);
-                }
-                GeniePerf.closeQuietly(ready);
-            }
             GeniePerf.noteReleaseFence(released);
             boolean invalidFence = released != null && !released.isValid();
             if (invalidFence) {
                 GeniePerf.closeQuietly(released);
-                long restMs = GeniePerf.invalidFenceRestMs();
                 Handler presenter = pool.presenter;
-                if (restMs > 0L && presenter != null && presenter.postDelayed(this::finishRelease, restMs)) {
+                if (presenter != null && presenter.postDelayed(this::finishRelease, INVALID_FENCE_REST_MS)) {
                     return;
                 }
                 finishRelease();
@@ -533,17 +525,9 @@ public final class GenieGl {
 
     /** Pictures of this animation that the GPU has not finished or the presenter has not taken yet. */
     private static int unfinished(Pool pool, Output out) {
-        int count = 0;
+        int count = pool.presenting.get();
         for (Pending waiting : out.pending.values()) {
             if (waiting.pool == pool) count++;
-        }
-        synchronized (pool.held) {
-            for (Held held : pool.held) {
-                if (!held.done.get() && held.ready != null
-                        && held.ready.getSignalTime() == SyncFence.SIGNAL_TIME_PENDING) {
-                    count++;
-                }
-            }
         }
         return count;
     }
@@ -817,7 +801,7 @@ public final class GenieGl {
             throw new IllegalStateException("eglCreateWindowSurface " + Integer.toHexString(EGL14.eglGetError()));
         }
         current(out.surface);
-        EGL14.eglSwapInterval(display, 0);
+        EGL14.eglSwapInterval(display, 1);
         OUTPUTS.add(out);
         return out;
     }
@@ -1139,39 +1123,60 @@ public final class GenieGl {
         HardwareBuffer buffer = null;
         SyncFence ready = null;
         Held held = null;
+        p.pool.presenting.incrementAndGet();
         try {
-            if (Boolean.TRUE.equals(p.with.invoke(tx))) {
-                if (p.vsync >= 0L) tx.setFrameTimeline(p.vsync);
-                buffer = image.getHardwareBuffer();
-                ready = image.getFence();
-                held = new Held(image, ready, p.submitted, out, p.pool);
-                held.large = p.large;
-                final Held shown = held;
-                final Handler presenter = p.pool.presenter;
-                SurfaceControl target = p.pool.target;
-                tx.setScale(target, p.scaleX, p.scaleY)
-                        .setCrop(target, p.hasCrop ? p.crop : null)
-                        .setDataSpace(target, p.dataSpace)
-                        .setBuffer(target, buffer, ready,
-                                released -> {
-                                    if (!presenter.post(() -> shown.release(released))) shown.release(released);
-                                });
-                synchronized (p.pool.held) {
-                    p.pool.held.add(held);
+            ready = image.getFence();
+            if (GeniePerf.awaitFence(ready, PATIENCE)) {
+                long took = 0L;
+                if (ready != null) {
+                    long signalled = ready.getSignalTime();
+                    if (signalled != SyncFence.SIGNAL_TIME_PENDING
+                            && signalled != SyncFence.SIGNAL_TIME_INVALID) {
+                        took = signalled - p.submitted;
+                    }
                 }
-                tx.apply();
-                applied = true;
+                if (took <= 0L) {
+                    took = System.nanoTime() - p.submitted;
+                }
+                if (took > 0L) {
+                    GeniePerf.reportWork(took);
+                    if (p.large) noteTime(took);
+                }
+                GeniePerf.closeQuietly(ready);
+                ready = null;
+
+                if (!p.pool.closed && Boolean.TRUE.equals(p.with.invoke(tx))) {
+                    if (p.vsync >= 0L) tx.setFrameTimeline(p.vsync);
+                    buffer = image.getHardwareBuffer();
+                    held = new Held(image, out, p.pool);
+                    final Held shown = held;
+                    final Handler presenter = p.pool.presenter;
+                    SurfaceControl target = p.pool.target;
+                    tx.setScale(target, p.scaleX, p.scaleY)
+                            .setCrop(target, p.hasCrop ? p.crop : null)
+                            .setDataSpace(target, p.dataSpace)
+                            .setBuffer(target, buffer, null,
+                                    released -> {
+                                        if (!presenter.post(() -> shown.release(released))) shown.release(released);
+                                    });
+                    synchronized (p.pool.held) {
+                        p.pool.held.add(held);
+                    }
+                    tx.apply();
+                    applied = true;
+                }
             }
         } catch (Throwable t) {
             Log.INSTANCE.e("Genie picture not shown", t);
         } finally {
+            p.pool.presenting.decrementAndGet();
+            GeniePerf.closeQuietly(ready);
             GeniePerf.releasePresenterTx(tx, applied);
             if (buffer != null) buffer.close();
             if (!applied) {
                 if (held != null) {
                     held.release(null);
                 } else {
-                    GeniePerf.closeQuietly(ready);
                     image.close();
                     out.outstanding.decrementAndGet();
                 }

@@ -15,9 +15,9 @@ BT="${BUILD_TOOLS_DIR:-$(find "$SDK/build-tools" -maxdepth 1 -mindepth 1 -type d
 ANDROID_JAR="${ANDROID_JAR:-$(find "$SDK/platforms" -maxdepth 2 -name android.jar | sort -V | tail -n 1)}"
 RES_JAR="${RES_JAR:-$SDK/platforms/android-28/android.jar}"
 
-export APP_VERSION="${APP_VERSION:-3.2.3-os56}"
-export APP_VERSION_CODE="${APP_VERSION_CODE:-30203}"
-APK_NAME="${APK_NAME:-OriginGenie-3.2.3-OS5-6-7.apk}"
+export APP_VERSION="${APP_VERSION:-3.2.4-os56}"
+export APP_VERSION_CODE="${APP_VERSION_CODE:-30204}"
+APK_NAME="${APK_NAME:-OriginGenie-3.2.4-OS5-6-7.apk}"
 
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
