@@ -32,7 +32,7 @@
 | :--- | :--- |
 | 🌏 **China &amp; Global ROM Auto-Hook** | Single APK supports both launcher packages (`com.bbk.launcher2` for China OriginOS 5/6/7 and `com.android.launcher3` for Global OriginOS 6 `16.0.0.830`): auto-matches `gdt.gdm`/`gdh.gdj` fast path + custom `gda..gdz` R8 dictionary discovery, dual LSPosed scope, `HomeStore`, and Force Stop Launcher. |
 | 🌊 **Fluid Genie Animation** | Cubic-Bézier window warp during app open &amp; close with mid-flight reversal support. |
-| 🧬 **Two modes: Unoptimized &amp; Optimized** | **Unoptimized** is the original OriginGenie 1.8 animation, left as it is and compared with 1.8 automatically in every release (`test/verify_engine_unchanged.py`). **Optimized** (default) is the optimized engine of 3.2.0, running on its own copy of the original code; when you swipe to another home page while an app is closing, the animation stays and the icon moves with the page without jerking at the end. Switch in the app, no launcher restart needed. |
+| 🧬 **Two modes: Unoptimized &amp; Optimized** | **Unoptimized** is the untouched original OriginGenie 1.8 animation, verified automatically against 1.8 in every release (`test/verify_engine_unchanged.py`). **Optimized** (default) runs on its own copy (`Smooth*`) with a **dedicated EGL/GLES 3.0 renderer (`GenieGl`)** completely off the launcher's `RenderThread` (native 1.0× sharpness, self-tested with automatic HWUI fallback), dedicated **60 Hz** pacing (`preferredFrameTimeline`, ADPF `≤ 10 ms`, 33 ms cold-start recapture) + **144 Hz** full-rate throughput, and smooth sideways swipe tracking (`SidewaysShift`). Switch live in the app without restarting the launcher. |
 | ✨ **SplashScreen Tip &amp; Live 2-Way Synced Toggle** | Built-in visual tip recommending disabling **SplashScreen** for cleaner Genie app-opening animations, plus an in-app switch synced live 2-way with Developer Options (`Settings.System["splash_screen_use_legacy_v2"]`, supporting both zero-root hooked launcher broadcast and Root `su` fallback) and a 1-tap Developer Options shortcut. |
 | 🎛️ **4 Presets &amp; Fine Sliders** | Subtle / Standard / Snappy / Dramatic presets plus per-direction Speed, Bend, Stretch, Lift, and Corner tuning with live preview. |
 | 🔄 **1-Tap Force Stop Launcher** | Built-in `com.bbk.launcher2` restart card with 2-tier fallback (Root `su` → identity-verified ordered broadcast `setShareIdentityEnabled(true)` to hooked launcher) and automatic return to Home. |
@@ -50,7 +50,7 @@ China ROMs ship `com.bbk.launcher2` while **Global OriginOS 6** ships **`com.and
 
 ## 📥 Installation
 
-1. Download **`OriginGenie-3.2.1-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
+1. Download **`OriginGenie-3.2.3-OS5-6-7.apk`** from [GitHub Releases](https://github.com/huyzxr/OriginGenie-OS6/releases/latest) and install it.
 2. Open **LSPosed → Modules → OriginGenie**, enable the module, and check **System Home Screen** (China ROM: `com.bbk.launcher2` · Global ROM: `com.android.launcher3` — both are pre-listed in recommended scope).
 3. Open **OriginGenie**, pick your preferred preset, and tap **Force stop launcher** inside the app to apply right away.
 
@@ -62,7 +62,7 @@ Requires JDK 17+, `apktool`, `aapt2`, Android SDK (`build-tools 36`, `platforms/
 git clone https://github.com/huyzxr/OriginGenie-OS6.git
 cd OriginGenie-OS6
 ./build.sh /path/to/OriginGenie-1.8.apk
-# Output: dist/OriginGenie-3.2.1-OS5-6-7.apk
+# Output: dist/OriginGenie-3.2.3-OS5-6-7.apk
 ```
 
 ## 👤 Authors & Credits

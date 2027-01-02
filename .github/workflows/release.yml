@@ -141,9 +141,9 @@ jobs:
             ### 📦 Universal APK (China OriginOS 5/6/7 & Global OriginOS 6)
             - **`${{ steps.meta.outputs.apk_name }}`** (`versionName=${{ steps.meta.outputs.app_version }}`, `versionCode=${{ steps.meta.outputs.version_code }}`)
             - Hỗ trợ tự động cả ROM Nội địa (`com.bbk.launcher2` · OriginOS 5/6/7) & ROM Quốc tế (`com.android.launcher3` · OriginOS 6 Global `16.0.0.830`) trong 1 file APK duy nhất.
-            - Mục "Chế độ hiệu ứng" có hai nút. "Chưa tối ưu": hiệu ứng gốc OriginGenie 1.8, giữ nguyên. "Đã tối ưu" (mặc định): phần tối ưu của bản 3.2.0.
-            - Sửa lỗi của 3.2.0: đóng ứng dụng rồi kéo màn hình sang trái phải, biểu tượng không còn bị giật ở cuối hiệu ứng.
-            - Mục "Chưa tối ưu" của 3.2.0 không còn đúng bản gốc; bản này đã trả lại.
+            - Mục "Chế độ hiệu ứng" có hai nút: **"Chưa tối ưu"** giữ nguyên 100% hiệu ứng gốc OriginGenie 1.8 (tự động kiểm tra bằng `verify_engine_unchanged.py`), **"Đã tối ưu"** (mặc định) chạy trên bản sao độc lập (`Smooth*`).
+            - **Renderer EGL/OpenGL ES 3.0 riêng (`GenieGl`) cho "Đã tối ưu"**: tách hoàn toàn khỏi `RenderThread` của Launcher (triệt tiêu hẳn các pha đứng hình 33–66 ms khi Launcher hủy `CanvasContext` / vẽ lại màn hình chính ở 60 Hz & 144 Hz), hiển thị độ phân giải gốc **1.0×**, tự kiểm tra (`selfTest`) & tự lùi về HWUI `0.75×` an toàn trên thiết bị không tương thích, kèm chống xé hình cho release `SyncFence` không hợp lệ trên OriginOS 6.
+            - **Tối ưu riêng cho 60 Hz** (giữ nguyên 90/120/144 Hz): đặt `preferredFrameTimeline` (xóa pha đứng hình 33.3 ms Khung 1→2, khớp pha Launcher), giới hạn trần ADPF `≤ 10 ms`, rút nhịp chụp cold-start xuống `2 tick (~33 ms)` — đạt đều **60 FPS** (`longest=16ms`) ở 60 Hz và **144 FPS** (`longest=6ms`) ở 144 Hz.
             - Hỗ trợ cập nhật trực tiếp ngay trong ứng dụng OriginGenie.
           files: |
             dist/${{ steps.meta.outputs.apk_name }}

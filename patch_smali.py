@@ -409,6 +409,14 @@ replace_once(settings, """    invoke-static {v13}, Lio/github/genie/originos/Spl
 # 4c. The optimized engine draws the icon itself. These are new methods; those of 1.8 stay as they are.
 append(smali / "FlyingIcon.smali", """
 
+.method public final getPicture$genie()Landroid/graphics/Bitmap;
+    .locals 1
+
+    iget-object v0, p0, Lio/github/genie/originos/FlyingIcon;->picture:Landroid/graphics/Bitmap;
+
+    return-object v0
+.end method
+
 .method public final getBackground$genie()I
     .locals 1
 

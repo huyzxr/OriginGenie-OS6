@@ -19,7 +19,7 @@ ADDED = ("Os5Contract", "Os6Contract", "AppLocale", "ForceStopLauncher", "Splash
          "AuthorGitHub", "InAppUpdater", "UpdateFileProvider", "EngineSwitch", "EngineModeToggle")
 
 # The optimized engine. Only the classes of the port and the calls in OPTIMIZED_USERS may know it.
-OPTIMIZED = ("GeniePerf", "SidewaysShift", "SmoothController", "SmoothSession", "SmoothPool", "SmoothCapture")
+OPTIMIZED = ("GeniePerf", "GenieGl", "SidewaysShift", "SmoothController", "SmoothSession", "SmoothPool", "SmoothCapture")
 OPTIMIZED_USERS = {
     # Gets it ready when the launcher starts, if it is the chosen one.
     "HomePicture": ["GeniePerf;->init(Landroid/content/Context;)V"],
@@ -41,6 +41,7 @@ ALLOWED = {
     # The optimized engine draws the icon itself and asks for its parts.
     "FlyingIcon": {
         "getBackground$genie()I": "new",
+        "getPicture$genie()Landroid/graphics/Bitmap;": "new",
         "prepareShader$genie(FFF)Landroid/graphics/BitmapShader;": "new",
     },
     "HomeStore": {

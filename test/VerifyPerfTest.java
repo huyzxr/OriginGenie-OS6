@@ -27,6 +27,8 @@ public final class VerifyPerfTest {
         testWorkspaceShiftFix();
         testV224CleanOptimizations();
         testV225Hardware144HzFixes();
+        testV322SixtyHzOptimizations();
+        testV323OwnGlRenderer();
         System.out.println("ALL_PERF_TESTS_PASSED");
     }
 
@@ -664,12 +666,12 @@ public final class VerifyPerfTest {
     }
 
     private static void testV225Hardware144HzFixes() {
-        // 1. Capture-matched 0.75x overlay dimension (even-aligned, >720p only, 1.0x in Unoptimized)
+        // 1. Overlay dimension: 1.0x native while own GLES3 renderer (GenieGl) is active;
+        //    capture-matched 0.75x when falling back to HWUI RenderThread (tested in testV323OwnGlRenderer).
         GeniePerf.setOptimized(true);
-        check(GeniePerf.overlayDimension(1260) == 944, "1260 -> 944 (even 0.75x)");
-        check(GeniePerf.overlayDimension(2800) == 2100, "2800 -> 2100 (exact 0.75x)");
-        check(GeniePerf.overlayDimension(1080) == 810, "1080 -> 810 (exact 0.75x)");
-        check(GeniePerf.overlayDimension(2400) == 1800, "2400 -> 1800 (exact 0.75x)");
+        check(GeniePerf.overlayDimension(1260) == 1260, "GenieGl active keeps 1.0x width");
+        check(GeniePerf.overlayDimension(2800) == 2800, "GenieGl active keeps 1.0x height");
+        check(GeniePerf.overlayDimension(1080) == 1080, "1080 kept at 1.0x with GenieGl");
         check(GeniePerf.overlayDimension(720) == 720, "720p kept at 1.0x");
         GeniePerf.setOptimized(false);
         check(GeniePerf.overlayDimension(1260) == 1260, "Unoptimized keeps 1.0x width");
@@ -723,6 +725,120 @@ public final class VerifyPerfTest {
         GeniePerf.setOptimized(false);
         check(!GeniePerf.skipContentProbe(false, false, false), "Unoptimized never skips probe");
         GeniePerf.setOptimized(true);
+    }
+
+    private static void testV322SixtyHzOptimizations() {
+        GeniePerf.setOptimized(true);
+        GeniePerf.resetSixtyHzStateForTest();
+
+        // 1. ADPF target cap (<= 10 ms) preserves 120/144 Hz exactly while keeping 60 Hz boosted
+        check(GeniePerf.computeAdpfTargetNanos(6_944_444L) == 6_944_444L, "144Hz ADPF unchanged");
+        check(GeniePerf.computeAdpfTargetNanos(8_333_333L) == 8_333_333L, "120Hz ADPF unchanged");
+        check(GeniePerf.computeAdpfTargetNanos(11_111_111L) == 10_000_000L, "90Hz ADPF capped at 10ms");
+        check(GeniePerf.computeAdpfTargetNanos(16_666_666L) == 10_000_000L, "60Hz ADPF capped at 10ms");
+
+        // Display period stays separated from capped ADPF target (60Hz keeps 40ms scanout rest!)
+        GeniePerf.setAdpfTargetForTest(16_666_666L);
+        check(GeniePerf.getAdpfTargetNanosForTest() == 10_000_000L, "60Hz ADPF target is 10ms");
+        check(GeniePerf.invalidFenceRestMs() == 40L, "60Hz keeps full 40ms invalid-fence rest");
+
+        // 2. Refresh-rate-aware cold-start (!seen) recapture cadence (~33 ms)
+        check(GeniePerf.coldRecaptureStride(16_666_666L) == 2, "60Hz cold retry -> 2 ticks (33.3ms)");
+        check(GeniePerf.coldRecaptureStride(11_111_111L) == 3, "90Hz cold retry -> 3 ticks (33.3ms)");
+        check(GeniePerf.coldRecaptureStride(8_333_333L) == 4, "120Hz cold retry -> 4 ticks (33.3ms)");
+        check(GeniePerf.coldRecaptureStride(6_944_444L) == 4, "144Hz cold retry -> 4 ticks (27.8ms)");
+        check(GeniePerf.shouldRecapture(true, true, false, 1, 0.1f), "60Hz cold tick 1 immediate");
+        check(GeniePerf.shouldRecapture(false, true, false, 2, 0.2f), "60Hz cold tick 2 retries (~33ms)");
+        check(!GeniePerf.shouldRecapture(true, true, false, 3, 0.3f), "60Hz cold tick 3 throttled");
+        check(GeniePerf.shouldRecapture(false, true, false, 4, 0.4f), "60Hz cold tick 4 retries (~67ms)");
+        // Restoring 120 Hz preserves 4-tick cold cadence
+        GeniePerf.setAdpfTargetForTest(8_333_333L);
+        check(!GeniePerf.shouldRecapture(false, true, false, 2, 0.2f), "120Hz cold tick 2 throttled");
+        check(GeniePerf.shouldRecapture(false, true, false, 4, 0.4f), "120Hz cold tick 4 retries");
+
+        // 3. 60 Hz preferredFrameTimeline selection & hysteresis
+        long t0 = 1_000_000_000L;
+        long p60 = 16_666_667L;
+        long p90 = 11_111_111L;
+        long p120 = 8_333_333L;
+        long p144 = 6_944_444L;
+        // High refresh rates NEVER use preferredFrameTimeline on drawing=true
+        check(!GeniePerf.shouldUsePreferredTimeline(p144, t0, t0 + 6_500_000L, 3_000_000L), "144Hz stays on next");
+        check(!GeniePerf.shouldUsePreferredTimeline(p120, t0, t0 + 7_500_000L, 3_000_000L), "120Hz stays on next");
+        check(!GeniePerf.shouldUsePreferredTimeline(p90, t0, t0 + 9_500_000L, 3_000_000L), "90Hz stays on next");
+        // 60 Hz with normal preferred deadline (15.67 ms or 10.5 ms) and normal GPU (4 ms) -> preferred!
+        check(GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 15_666_667L, 4_000_000L), "60Hz normal uses preferred");
+        check(GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 10_500_000L, 4_000_000L), "60Hz tight SF uses preferred");
+        // 60 Hz with missing/invalid deadline falls back to periodNanos budget
+        check(GeniePerf.shouldUsePreferredTimeline(p60, t0, 0L, 4_000_000L), "60Hz zero deadline fallback");
+        // 60 Hz with pathological tiny deadline (< 8.5 ms) safely falls back to next
+        check(!GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 6_000_000L, 4_000_000L), "60Hz tiny deadline -> next");
+        // 60 Hz slow GPU (> budget - 2 ms) backs off to next, with 1 ms hysteresis before re-enabling
+        check(!GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 11_000_000L, 9_500_000L), "60Hz slow GPU backs off");
+        check(!GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 11_000_000L, 8_500_000L), "hysteresis holds backoff at 8.5ms");
+        check(GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 11_000_000L, 7_500_000L), "hysteresis re-enables at 7.5ms");
+        // Unoptimized mode never alters upstream timeline choice
+        GeniePerf.setOptimized(false);
+        check(!GeniePerf.shouldUsePreferredTimeline(p60, t0, t0 + 15_666_667L, 3_000_000L), "Unoptimized stays on next");
+        GeniePerf.setOptimized(true);
+
+        // 4. GPU duration EWMA + outlier clamping
+        GeniePerf.resetSixtyHzStateForTest();
+        check(GeniePerf.getEmaGpuNanosForTest() == 4_000_000L, "initial GPU EMA 4ms");
+        GeniePerf.recordGpuDurationSample(80_000_000L); // huge cold stall clamped to 20ms -> (12+20)/4 = 8ms
+        check(GeniePerf.getEmaGpuNanosForTest() == 8_000_000L, "outlier clamped to 20ms -> 8ms EMA");
+        GeniePerf.recordGpuDurationSample(4_000_000L); // (24+4)/4 = 7ms
+        check(GeniePerf.getEmaGpuNanosForTest() == 7_000_000L, "EMA converges cleanly");
+        GeniePerf.resetSixtyHzStateForTest();
+    }
+
+    private static void testV323OwnGlRenderer() {
+        // 1. Verify GLSL ES 3.00 fragment shader structure & balanced braces
+        String frag = GenieGl.FRAGMENT;
+        check(frag.contains("#version 300 es"), "GLES 3.00 shader");
+        check(frag.contains("GL_OES_EGL_image_external_essl3"), "external OES zero-copy capture");
+        check(frag.contains("uniform highp sampler2D uRows;"), "row-table LUT present");
+        verifyBalanced(frag, "GenieGl.FRAGMENT");
+
+        // 2. Verify GenieGl fallback to 0.75x HWUI + auto-shrink scoring against true display period
+        try {
+            java.lang.reflect.Field failed = GenieGl.class.getDeclaredField("failed");
+            java.lang.reflect.Field smaller = GenieGl.class.getDeclaredField("smaller");
+            failed.setAccessible(true);
+            smaller.setAccessible(true);
+
+            GeniePerf.setOptimized(true);
+            GeniePerf.resetSixtyHzStateForTest();
+            GeniePerf.setAdpfTargetForTest(16_666_666L); // 60 Hz
+            check(GeniePerf.framePeriodNanos() == 16_666_666L,
+                    "framePeriodNanos returns real 60Hz period, not capped 10ms ADPF");
+
+            // reportWork feeds GPU EWMA for 60Hz preferredFrameTimeline hysteresis
+            GeniePerf.reportWork(8_000_000L); // (12 + 8) / 4 = 5ms
+            check(GeniePerf.getEmaGpuNanosForTest() == 5_000_000L, "reportWork updates GPU EMA");
+
+            // At 60 Hz (16.67ms), 1.25x threshold is 20.83ms -> 15ms frames must NOT trigger 0.75x shrink
+            for (int i = 0; i < 60; i++) GenieGl.noteTime(15_000_000L);
+            check(!GenieGl.isSmaller(), "15ms frames at 60Hz stay full 1.0x");
+
+            // At 120 Hz (8.33ms), 1.25x threshold is 10.42ms -> 30 sustained 20ms frames auto-shrink to 0.75x
+            GeniePerf.setAdpfTargetForTest(8_333_333L);
+            for (int i = 0; i < 29; i++) GenieGl.noteTime(20_000_000L);
+            check(!GenieGl.isSmaller(), "29 slow frames not enough");
+            GenieGl.noteTime(20_000_000L);
+            check(GenieGl.isSmaller(), "30 slow frames trigger 0.75x adaptive shrink");
+            smaller.setBoolean(null, false);
+
+            // When GenieGl fails, overlayDimension automatically restores 0.75x HWUI savings
+            failed.setBoolean(null, true);
+            check(GeniePerf.overlayDimension(1260) == 944, "fallback restores 0.75x width");
+            check(GeniePerf.overlayDimension(2800) == 2100, "fallback restores 0.75x height");
+            check(GeniePerf.overlayDimension(720) == 720, "fallback keeps 720p at 1.0x");
+            failed.setBoolean(null, false);
+            GeniePerf.resetSixtyHzStateForTest();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("GenieGl reflection test failed", e);
+        }
     }
 
     private static void check(boolean cond, String msg) {
